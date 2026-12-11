@@ -16,7 +16,7 @@ class LatestOmnichannelOrders extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Pesanan Omnichannel Terbaru')
+            ->heading('Aktivitas Pesanan Terbaru')
             ->query(
                 Order::query()
                     ->with('user:id,name') // eager load: bebas N+1
