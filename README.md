@@ -118,6 +118,18 @@ Admin memperoleh bearer token melalui `POST /api/v1/admin/login` dengan payload 
 | Produk | `/api/v1/admin/products` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
 | Voucher | `/api/v1/admin/vouchers` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
 
+Contoh login untuk Postman:
+
+```http
+POST http://127.0.0.1:8000/api/v1/admin/login
+Accept: application/json
+Content-Type: application/json
+
+{"email":"<email-admin>","password":"<password-admin>"}
+```
+
+Salin nilai `token` dari response dan kirim pada request Admin berikutnya sebagai `Authorization: Bearer <token>`. Jangan menyimpan token sungguhan di dokumentasi atau Git.
+
 Respons mengikuti status HTTP REST: `201` untuk pembuatan, `200` untuk pembacaan/pembaruan, `204` untuk penghapusan, `401` untuk guest, `403` untuk non-Admin, `404` untuk resource yang tidak ditemukan, `409` untuk relasi yang mencegah penghapusan, dan `422` untuk input tidak valid. Tes terotomasi dijalankan secara terisolasi menggunakan SQLite in-memory:
 
 ```powershell
