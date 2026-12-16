@@ -1,8 +1,12 @@
 <?php
 
-use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Admin\VoucherController as AdminVoucherController;
+use App\Http\Controllers\AdminApiAuthController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\CartController;
+use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerAuthController;
@@ -21,6 +25,7 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function () {
     Route::get('/categories', [CatalogController::class, 'categories'])->name('api.v1.categories');
     Route::post('/register', [CustomerAuthController::class, 'register'])->name('api.v1.register');
     Route::post('/login', [CustomerAuthController::class, 'login'])->name('api.v1.login');
+    Route::post('/admin/login', [AdminApiAuthController::class, 'login'])->name('api.v1.admin.login');
     Route::get('/me', function () {
         $user = Auth::guard('customer')->user();
 
@@ -43,4 +48,14 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function () {
             ->name('api.v1.orders.receipt');
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('api.v1.loyalty');
     });
+
+    Route::prefix('admin')
+        ->name('api.v1.admin.')
+        ->middleware(['auth:sanctum', 'admin'])
+        ->group(function () {
+            Route::post('/logout', [AdminApiAuthController::class, 'logout'])->name('logout');
+            Route::apiResource('categories', AdminCategoryController::class);
+            Route::apiResource('products', AdminProductController::class);
+            Route::apiResource('vouchers', AdminVoucherController::class);
+        });
 });

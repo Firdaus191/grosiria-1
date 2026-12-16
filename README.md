@@ -73,7 +73,7 @@ Jalankan migrasi dari direktori `server/`. Jika ingin mengisi data awal, gunakan
 ```bash
 php artisan migrate --seed
 ```
-`server/database/grosiria.sql` adalah ekspor skema MySQL tanpa data. File tersebut berisi perintah `DROP TABLE IF EXISTS`; impor hanya ke database kosong. Untuk setup normal, gunakan migrasi Laravel.
+`server/database/grosiria.sql` adalah ekspor skema MySQL tanpa data bisnis (hanya metadata migrasi). File tersebut berisi perintah `DROP TABLE IF EXISTS`; impor hanya ke database kosong. Untuk setup normal, gunakan migrasi Laravel.
 
 ### 5. Jalankan Backend dan Frontend
 Di terminal pertama, dari direktori `server/`:
@@ -107,6 +107,24 @@ Sesuai dengan lampiran `T08 - Pengujian Endpoint UTS.xlsx`, lakukan pengujian be
 | **TC-03** | Typo URL (Misal: `/api/v1/userr`) | `404 Not Found` (JSON Error) |
 | **TC-04** | Menggunakan method `POST` dengan body `{}` | `405 Method Not Allowed` (JSON Error) |
 | **TC-05** | *Service* MySQL dimatikan secara paksa | `500 Internal Server Error` (JSON Error) |
+
+## REST API Admin
+
+Admin memperoleh bearer token melalui `POST /api/v1/admin/login` dengan payload `email` dan `password`. Gunakan header `Authorization: Bearer <token>` dan `Accept: application/json` untuk endpoint Admin berikut. Endpoint CRUD hanya dapat digunakan oleh akun ber-role Admin; token dicabut melalui `POST /api/v1/admin/logout`.
+
+| Resource | Base URL | Operasi |
+| :--- | :--- | :--- |
+| Kategori | `/api/v1/admin/categories` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
+| Produk | `/api/v1/admin/products` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
+| Voucher | `/api/v1/admin/vouchers` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
+
+Respons mengikuti status HTTP REST: `201` untuk pembuatan, `200` untuk pembacaan/pembaruan, `204` untuk penghapusan, `401` untuk guest, `403` untuk non-Admin, `404` untuk resource yang tidak ditemukan, `409` untuk relasi yang mencegah penghapusan, dan `422` untuk input tidak valid. Tes terotomasi dijalankan secara terisolasi menggunakan SQLite in-memory:
+
+```powershell
+cd server
+php artisan test
+```
+Rekap skenario, expected/actual status, dan bukti nama test tersedia pada [workbook hasil pengujian endpoint](docs/hasil-pengujian-endpoint.xlsx). Skenario mematikan database sengaja ditandai `NOT RUN` agar tidak mengganggu MySQL lokal/shared.
 
 - Frontend Development & Contributions
 - Customer POV — User Flow

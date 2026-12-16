@@ -182,6 +182,17 @@ class CustomerApiTest extends TestCase
             ]);
     }
 
+    public function test_unknown_api_routes_and_methods_return_json_http_errors(): void
+    {
+        $this->getJson('/api/v1/unknown')
+            ->assertNotFound()
+            ->assertJsonPath('code', 404);
+
+        $this->postJson('/api/v1/users', [])
+            ->assertStatus(405)
+            ->assertJsonPath('code', 405);
+    }
+
     private function createCategory(): Category
     {
         $suffix = Str::lower(Str::random(8));
