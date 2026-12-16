@@ -27,4 +27,9 @@ class Payment extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    public function isPaid(): bool
+    {
+        return in_array($this->transaction_status, ['settlement', 'capture'], true);
+    }
 }

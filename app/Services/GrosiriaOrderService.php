@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\PointLedger;
 use App\Models\User;
 use App\Models\UserVoucher;
@@ -58,45 +59,64 @@ class GrosiriaOrderService
     }
 
     /**
-     * Logika Penyelesaian Pembayaran Webhook Midtrans (Sesuai Flowchart: Webhook Handler)
-     * - Mengubah status order -> processing / ready_for_pickup (+ PIN Pickup)
-     * - Mengurangi stok produk (products.stock) & menambah sold_count
-     * - Menandai voucher milik pelanggan sebagai terpakai
-     * - Menambahkan poin loyalitas (users.points_balance & point_ledgers)
+     * Menyelesaikan pembayaran dan menerapkan dampak transaksi secara idempoten.
+     * Stok dan sold_count sudah diperbarui saat checkout, jadi tidak diubah lagi di sini.
      */
     public function handleOrderPaid(Order $order): void
     {
-        DB::transaction(function () use ($order) {
-            // Lock baris order: webhook ganda dari Midtrans tidak akan diproses dua kali (idempotent)
+        $this->settleOrderPayment($order, false);
+    }
+
+    public function confirmCashPayment(Order $order): bool
+    {
+        return $this->settleOrderPayment($order, true);
+    }
+
+    private function settleOrderPayment(Order $order, bool $cashOnly): bool
+    {
+        return DB::transaction(function () use ($order, $cashOnly): bool {
             $order = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $payment = Payment::query()
+                ->where('order_id', $order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-            if ($order->order_status !== 'pending_payment') {
-                return;
+            if ($cashOnly && $payment->payment_type !== 'cash') {
+                throw new \DomainException('Konfirmasi manual hanya tersedia untuk pembayaran tunai.');
             }
 
-            // 1. Update status order & generate PIN Pickup jika metode pickup
-            $pickupCode = $order->fulfillment_method === 'pickup'
-                ? 'PIN-' . strtoupper(Str::random(6))
-                : null;
+            $alreadyPaid = $payment->isPaid();
 
-            $order->update([
-                'order_status' => $order->fulfillment_method === 'pickup' ? 'ready_for_pickup' : 'processing',
-                'pickup_code' => $pickupCode,
-            ]);
-
-            // 2. Kurangi stok produk & tambah sold_count untuk Static Recommendation Engine
-            //    (satu query UPDATE atomik per item, tanpa lazy-load relasi product)
-            foreach ($order->items as $item) {
-                DB::table('products')
-                    ->where('id', $item->product_id)
-                    ->update([
-                        'stock' => DB::raw('GREATEST(stock - ' . (int) $item->quantity . ', 0)'),
-                        'sold_count' => DB::raw('sold_count + ' . (int) $item->quantity),
-                        'updated_at' => now(),
-                    ]);
+            if (!$alreadyPaid && $payment->transaction_status !== 'pending') {
+                throw new \DomainException('Status pembayaran tidak dapat dikonfirmasi.');
             }
 
-            // 3. Tandai voucher pelanggan sebagai terpakai (klaim voucher)
+            if ($order->order_status === 'cancelled') {
+                throw new \DomainException('Pesanan yang dibatalkan tidak dapat dikonfirmasi pembayarannya.');
+            }
+
+            if (!$alreadyPaid) {
+                $payment->update([
+                    'transaction_status' => 'settlement',
+                    'paid_at' => now(),
+                ]);
+            } elseif (!$payment->paid_at) {
+                $payment->update(['paid_at' => now()]);
+            }
+
+            if ($order->order_status === 'pending_payment') {
+                $order->update([
+                    'order_status' => $order->fulfillment_method === 'pickup'
+                        ? 'ready_for_pickup'
+                        : 'processing',
+                    'pickup_code' => $order->fulfillment_method === 'pickup'
+                        ? ($order->pickup_code ?: strtoupper(Str::random(6)))
+                        : null,
+                ]);
+            } elseif ($order->fulfillment_method === 'pickup' && !$order->pickup_code) {
+                $order->update(['pickup_code' => strtoupper(Str::random(6))]);
+            }
+
             if ($order->voucher_id) {
                 UserVoucher::query()
                     ->where('user_id', $order->user_id)
@@ -106,8 +126,12 @@ class GrosiriaOrderService
                     ->update(['status' => 'used', 'used_at' => now()]);
             }
 
-            // 4. Tambahkan Poin Loyalitas ke Pelanggan
-            if ($order->points_earned > 0) {
+            $hasEarnLedger = PointLedger::query()
+                ->where('order_id', $order->id)
+                ->where('transaction_type', 'earn')
+                ->exists();
+
+            if ($order->points_earned > 0 && !$hasEarnLedger) {
                 $user = User::query()->lockForUpdate()->findOrFail($order->user_id);
                 $user->increment('points_balance', $order->points_earned);
                 $user->refresh();
@@ -121,6 +145,8 @@ class GrosiriaOrderService
                     'description' => "Perolehan G-Poin dari transaksi #{$order->order_number}",
                 ]);
             }
+
+            return !$alreadyPaid;
         });
     }
 }

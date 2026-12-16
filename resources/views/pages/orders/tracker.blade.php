@@ -224,9 +224,45 @@
                                 <p class="mt-4 text-xs text-slate-400">
                                     Status pembayaran:
                                     <span class="font-bold text-slate-600">
-                                        {{ $order->payment?->transaction_status ?? 'Belum tersedia' }}
+                                        @php
+                                            $paymentStatus = $order->payment?->transaction_status;
+                                            $paymentStatusLabel = [
+                                                'pending' => 'Menunggu pembayaran',
+                                                'settlement' => 'Lunas',
+                                                'capture' => 'Terkonfirmasi',
+                                                'deny' => 'Ditolak',
+                                                'cancel' => 'Dibatalkan',
+                                                'expire' => 'Kedaluwarsa',
+                                                'refund' => 'Dikembalikan',
+                                            ][$paymentStatus] ?? 'Belum tersedia';
+                                        @endphp
+                                        {{ $paymentStatusLabel }}
                                     </span>
                                 </p>
+
+                                @if ($order->payment?->isPaid())
+                                    <div role="status" aria-live="polite" class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                                        <p class="flex items-center gap-2 text-sm font-bold text-emerald-800">
+                                            <i class="ph ph-check-circle text-lg" aria-hidden="true"></i>
+                                            Pembayaran terkonfirmasi
+                                        </p>
+                                        <p class="mt-1 text-xs text-emerald-700">
+                                            @if ($order->payment->paid_at)
+                                                Dikonfirmasi {{ $order->payment->paid_at->format('d M Y, H:i') }}.
+                                            @else
+                                                Pembayaran pesanan ini telah diterima.
+                                            @endif
+                                            Struk PDF tersedia untuk diunduh.
+                                        </p>
+                                    </div>
+
+                                    <a href="{{ route('orders.receipt', $order) }}"
+                                        class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#cc0808] px-4 py-3 text-sm font-bold text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+                                        aria-label="Unduh struk PDF pesanan {{ $order->order_number }}">
+                                        <i class="ph ph-file-pdf text-lg" aria-hidden="true"></i>
+                                        Unduh Struk PDF
+                                    </a>
+                                @endif
                             </div>
                         </div>
 

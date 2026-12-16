@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\LoyaltyController;
+use App\Http\Controllers\OrderReceiptController;
 use Illuminate\Support\Facades\Route;
 use App\Models\Category;
 use App\Models\Product;
@@ -98,6 +99,7 @@ Route::get('/', function (\Illuminate\Http\Request $request) {
     // Ambil jumlah produk di keranjang pelanggan
     $cartQuantities = [];
 
+    /** @var \App\Models\User|null $user */
     $user = Auth::guard('customer')->user();
 
     if ($user) {
@@ -134,6 +136,7 @@ Route::get('/loyalty', [LoyaltyController::class, 'index'])
 
 // Checkout / Keranjang
 Route::get('/checkout', function () {
+    /** @var \App\Models\User|null $user */
     $user = Auth::guard('customer')->user();
 
     $cart = $user
@@ -173,6 +176,10 @@ Route::get('/orders', function () {
 
     return view('pages.orders.tracker', compact('orders'));
 })->middleware('auth:customer')->name('orders');
+
+Route::get('/orders/{order}/receipt', [OrderReceiptController::class, 'download'])
+    ->middleware('auth:customer')
+    ->name('orders.receipt');
 
 // UTS API Diagnostic
 Route::view('/diagnostics/uts-users-api', 'pages.diagnostics.uts-users-api')

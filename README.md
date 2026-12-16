@@ -18,7 +18,7 @@ Proyek ini dibangun menggunakan *stack* teknologi modern dengan pembagian entita
 *   **Admin Back-Office:** FilamentPHP v5 (Mendukung lokalisasi Rupiah/IDR secara global)
 *   **API Authentication:** Laravel Sanctum (Stateful Cookie & Token-based)
 *   **Database:** MySQL (Relasi ketat dengan `CASCADE` dan `RESTRICT` via Migration)
-*   **Mock Payment Gateway:** Midtrans Sandbox (Simulasi Webhook)
+*   **Pembayaran:** Konfirmasi pembayaran tunai manual melalui panel Admin; webhook Midtrans belum terhubung.
 *   **Frontend UI:** Tailwind CSS, Alpine.js, & Swiper.js (Proses *Slicing*)
 
 ---
@@ -29,7 +29,7 @@ Proyek ini dibangun menggunakan *stack* teknologi modern dengan pembagian entita
     *   **Pickup:** Pelanggan mendapatkan `pickup_code` (PIN) unik saat <em>checkout</em> yang tervalidasi langsung oleh Kasir di dasbor admin.
     *   **Delivery:** Integrasi status pesanan dari `pending_payment` hingga `on_delivery`.
 2.  **Loyalty System & Voucher Marketplace:**
-    *   Mekanisme transaksi poin (`earn` dan `redeem`) yang dilindungi menggunakan `DB::transaction()` untuk mencegah in-konsistensi data (Race Conditions).
+    *   Konfirmasi pembayaran Admin mencatat perolehan G-Poin satu kali pada saldo pelanggan dan Point Ledger dalam transaksi database.
 3.  **Real-Time Admin Dashboard:**
     *   Widget *polling* otomatis memantau omzet, antrean pesanan, peringatan stok menipis (< 20 pcs), dan sirkulasi G-Poin tanpa membebani <em>server</em> (Optimasi Eager Loading).
 4.  **Robust API Endpoint (T08 UTS Validation):**
@@ -176,8 +176,9 @@ Berikut alur penggunaan aplikasi dari sudut pandang pelanggan.
 7. **Order Creation**  
    Sistem memvalidasi stok, menghitung subtotal dan biaya pengiriman, kemudian membuat pesanan.
 
-8. **Order Tracking**  
-   Pelanggan memantau status dan detail pesanan melalui halaman Order Tracking.
+8. **Order Tracking & Receipt**
+
+   Pelanggan memantau status pesanan dan mengunduh struk PDF setelah pembayaran dikonfirmasi.
 
 9. **Cash Payment**  
    Pelanggan melakukan pembayaran tunai:
@@ -209,10 +210,11 @@ Berikut alur penggunaan aplikasi dari sudut pandang Admin.
    Admin memproses pesanan berdasarkan metode Delivery atau Pick Up.
 
 6. **Cash Payment Confirmation**  
-   Admin mengonfirmasi pembayaran setelah uang tunai benar-benar diterima.
+   Admin mengonfirmasi pembayaran tunai melalui dialog konfirmasi setelah uang benar-benar diterima. Saldo G-Poin dan Point Ledger pelanggan diperbarui satu kali.
 
-7. **Order Completion**  
-   Admin memperbarui status pesanan setelah proses pemenuhan selesai.
+7. **Receipt & Order Completion**
+
+   Setelah pembayaran terkonfirmasi, pelanggan dapat mengunduh struk PDF; Admin memperbarui status pesanan setelah proses pemenuhan selesai.
 
 8. **Customer Monitoring**  
    Admin memeriksa data pelanggan, jumlah akun terdaftar, dan tingkatan member.
@@ -223,13 +225,9 @@ Berikut alur penggunaan aplikasi dari sudut pandang Admin.
 
 Beberapa bagian masih memerlukan pengembangan dan pengujian lanjutan:
 
-- Integrasi otomatis pemberian G-Poin setelah pembayaran dikonfirmasi dan pesanan diselesaikan.
-- Pencatatan transaksi G-Poin ke Point Ledger secara konsisten.
 - Penyelesaian fitur klaim dan penukaran voucher.
 - Penyempurnaan tindakan pengelolaan pesanan pada Admin.
 - Pengujian integrasi keseluruhan alur Customer dan Admin.
-
-**Catatan:** Perubahan status pembayaran menjadi sukses belum otomatis menjamin saldo G-Poin pelanggan bertambah. Integrasi proses pemberian poin masih perlu diselesaikan.
 
 ---
 ## 📁 Dokumentasi Arsitektur (*Single Source of Truth*)

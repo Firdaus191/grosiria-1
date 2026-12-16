@@ -2,9 +2,13 @@
 
 namespace App\Filament\Resources\Orders\Tables;
 
+use App\Models\Order;
+use App\Services\GrosiriaOrderService;
+use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -71,6 +75,25 @@ class OrdersTable
                     ->numeric(locale: 'id')
                     ->suffix(' G-Poin')
                     ->sortable(),
+                TextColumn::make('payment.transaction_status')
+                    ->label('Pembayaran')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        'settlement' => 'Lunas',
+                        'capture' => 'Terkonfirmasi',
+                        'pending' => 'Menunggu pembayaran',
+                        'deny' => 'Ditolak',
+                        'cancel' => 'Dibatalkan',
+                        'expire' => 'Kedaluwarsa',
+                        'refund' => 'Dikembalikan',
+                        default => 'Belum tersedia',
+                    })
+                    ->color(fn (?string $state): string => match ($state) {
+                        'settlement', 'capture' => 'success',
+                        'pending' => 'warning',
+                        'deny', 'cancel', 'expire', 'refund' => 'danger',
+                        default => 'gray',
+                    }),
                 TextColumn::make('order_status')
                     ->label('Status')
                     ->badge()
@@ -99,6 +122,32 @@ class OrdersTable
                 //
             ])
             ->recordActions([
+                Action::make('confirmCashPayment')
+                    ->label('Konfirmasi Pembayaran')
+                    ->icon('heroicon-o-banknotes')
+                    ->color('success')
+                    ->requiresConfirmation()
+                    ->modalHeading('Konfirmasi pembayaran tunai')
+                    ->modalDescription(fn (Order $record): string => 'Pastikan pembayaran tunai sebesar Rp '
+                        . number_format((float) $record->grand_total, 0, ',', '.')
+                        . ' untuk pesanan ' . $record->order_number
+                        . ' benar-benar sudah diterima.')
+                    ->modalSubmitActionLabel('Ya, pembayaran diterima')
+                    ->modalCancelActionLabel('Belum, kembali')
+                    ->modalIcon('heroicon-o-banknotes')
+                    ->modalIconColor('success')
+                    ->visible(fn (Order $record): bool => $record->payment?->payment_type === 'cash'
+                        && $record->payment?->transaction_status === 'pending'
+                        && $record->order_status !== 'cancelled')
+                    ->action(function (Order $record, GrosiriaOrderService $service): void {
+                        $confirmed = $service->confirmCashPayment($record);
+
+                        Notification::make()
+                            ->title($confirmed ? 'Pembayaran berhasil dikonfirmasi' : 'Pembayaran sudah terkonfirmasi')
+                            ->body('Saldo G-Poin pelanggan telah disinkronkan dan struk PDF tersedia di halaman pesanan pelanggan.')
+                            ->success()
+                            ->send();
+                    }),
                 EditAction::make(),
             ])
             ->toolbarActions([
