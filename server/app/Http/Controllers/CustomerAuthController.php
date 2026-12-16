@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Http\Resources\Api\V1\UserResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -37,6 +38,13 @@ class CustomerAuthController extends Controller
 
         $request->session()->regenerate();
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Selamat datang kembali di Grosiria!',
+                'data' => UserResource::make(Auth::guard('customer')->user())->resolve(),
+            ]);
+        }
+
         return redirect()->intended('/')
             ->with('success', 'Selamat datang kembali di Grosiria!');
     }
@@ -57,7 +65,7 @@ class CustomerAuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
-        User::create([
+        $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'phone' => $validated['phone'],
@@ -66,6 +74,13 @@ class CustomerAuthController extends Controller
             'member_tier' => 'reguler',
             'points_balance' => 0,
         ]);
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Akun berhasil dibuat. Silakan login.',
+                'data' => UserResource::make($user)->resolve(),
+            ], 201);
+        }
 
         return redirect()->route('login')
             ->with('success', 'Akun berhasil dibuat. Silakan login.');
@@ -77,6 +92,10 @@ class CustomerAuthController extends Controller
         Auth::guard('customer')->logout();
 
         $request->session()->regenerateToken();
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Anda berhasil keluar dari akun.']);
+        }
 
         return redirect()->route('login')
             ->with('success', 'Anda berhasil keluar dari akun.');

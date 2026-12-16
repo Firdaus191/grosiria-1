@@ -171,6 +171,13 @@ class CheckoutController extends Controller
             return $order;
         });
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Pesanan ' . $order->order_number . ' berhasil dibuat. Pembayaran dilakukan secara tunai.',
+                'data' => $order->load(['items', 'payment', 'address']),
+            ], 201);
+        }
+
         return redirect()
             ->route('orders')
             ->with(

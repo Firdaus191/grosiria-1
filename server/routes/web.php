@@ -1,14 +1,12 @@
 <?php
 
 use App\Http\Controllers\CheckoutController;
-use Illuminate\Support\Facades\Auth;
+use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CartController;
 use App\Http\Controllers\LoyaltyController;
 use App\Http\Controllers\OrderReceiptController;
 use Illuminate\Support\Facades\Route;
-use App\Models\Category;
-use App\Models\Product;
 use App\Http\Controllers\CustomerAuthController;
 
 // Halaman Login pelanggan
@@ -37,89 +35,13 @@ Route::get('/account', [CustomerAccountController::class, 'index'])
     ->middleware('auth:customer')
     ->name('account');
 
-Route::post('/account/address', function (\Illuminate\Http\Request $request) {
-    $user = \Illuminate\Support\Facades\Auth::guard('customer')->user();
-
-    $validated = $request->validate([
-        'recipient_name' => ['required', 'string', 'max:255'],
-        'phone' => ['required', 'string', 'max:30'],
-        'full_address' => ['required', 'string', 'max:1000'],
-        'postal_code' => ['nullable', 'string', 'max:10'],
-    ]);
-
-    \App\Models\UserAddress::updateOrCreate(
-        ['user_id' => $user->id],
-        [
-            'label' => 'Rumah',
-            'recipient_name' => $validated['recipient_name'],
-            'phone' => $validated['phone'],
-            'full_address' => $validated['full_address'],
-            'postal_code' => $validated['postal_code'] ?? null,
-            'is_primary' => true,
-        ]
-    );
-
-    return redirect()
-        ->route('account')
-        ->with('success', 'Alamat pengiriman berhasil disimpan.');
-})->middleware('auth:customer')->name('account.address.store');
+Route::post('/account/address', [CustomerAccountController::class, 'storeAddress'])
+    ->middleware('auth:customer')
+    ->name('account.address.store');
 
 
 // Halaman utama Grosiria
-Route::get('/', function (\Illuminate\Http\Request $request) {
-    $categories = Category::where('is_active', true)
-        ->orderBy('name')
-        ->get();
-
-    // Ambil kata pencarian dari URL
-    $searchTerm = trim((string) $request->query('search', ''));
-
-    // Ambil kategori dari URL
-    $selectedCategory = $request->query('category');
-
-    $query = Product::query()
-        ->where('is_active', true)
-        ->where('stock', '>', 0);
-
-    // Filter pencarian nama produk
-    if ($searchTerm !== '') {
-        $query->where('name', 'like', '%' . $searchTerm . '%');
-    }
-
-    // Filter kategori
-    if ($selectedCategory !== null && $selectedCategory !== '') {
-        $query->where('category_id', $selectedCategory);
-    }
-
-    // Ambil produk sesuai filter
-    $products = $query
-        ->orderByDesc('sold_count')
-        ->get();
-
-    // Ambil jumlah produk di keranjang pelanggan
-    $cartQuantities = [];
-
-    /** @var \App\Models\User|null $user */
-    $user = Auth::guard('customer')->user();
-
-    if ($user) {
-        $cart = $user->cart()->with('items')->first();
-
-        if ($cart) {
-            $cartQuantities = $cart->items
-                ->pluck('quantity', 'product_id')
-                ->all();
-        }
-    }
-
-    return view('pages.home', compact(
-        'categories',
-        'products',
-        'cartQuantities',
-        'searchTerm',
-        'selectedCategory'
-    ));
-})->name('home');
+Route::get('/', CatalogController::class)->name('home');
 
 // Alihkan katalog ke halaman utama Grosiria
 Route::get('/catalog', function (\Illuminate\Http\Request $request) {

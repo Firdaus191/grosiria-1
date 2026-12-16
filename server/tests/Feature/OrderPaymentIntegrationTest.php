@@ -66,14 +66,14 @@ class OrderPaymentIntegrationTest extends TestCase
         [, $order] = $this->createOrder('delivery', 'cash', 'pending_payment');
         $category = Category::query()->create([
             'name' => 'Kategori QA',
-            'slug' => 'kategori-qa-' . strtolower(bin2hex(random_bytes(3))),
+            'slug' => 'kategori-qa-'.strtolower(bin2hex(random_bytes(3))),
             'is_active' => true,
         ]);
         $product = Product::query()->create([
             'category_id' => $category->id,
-            'sku' => 'QA-' . strtoupper(bin2hex(random_bytes(3))),
+            'sku' => 'QA-'.strtoupper(bin2hex(random_bytes(3))),
             'name' => 'Produk QA',
-            'slug' => 'produk-qa-' . strtolower(bin2hex(random_bytes(3))),
+            'slug' => 'produk-qa-'.strtolower(bin2hex(random_bytes(3))),
             'base_price' => 100000,
             'stock' => 3,
             'unit' => 'pcs',
@@ -147,7 +147,7 @@ class OrderPaymentIntegrationTest extends TestCase
             ->get(route('orders.receipt', $order))
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf')
-            ->assertHeader('content-disposition', 'attachment; filename=struk-' . $order->order_number . '.pdf');
+            ->assertHeader('content-disposition', 'attachment; filename=struk-'.$order->order_number.'.pdf');
 
         $otherCustomer = User::factory()->create([
             'role' => 'customer',
@@ -186,7 +186,7 @@ class OrderPaymentIntegrationTest extends TestCase
         ]);
 
         $order = Order::query()->create([
-            'order_number' => 'GR-TEST-' . strtoupper(bin2hex(random_bytes(3))),
+            'order_number' => 'GR-TEST-'.strtoupper(bin2hex(random_bytes(3))),
             'user_id' => $user->id,
             'fulfillment_method' => $fulfillmentMethod,
             'pickup_code' => $pickupCode,

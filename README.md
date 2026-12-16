@@ -4,7 +4,7 @@
 [![Filament](https://img.shields.io/badge/Filament-v5-FBBF24?style=for-the-badge&logo=filament&logoColor=black)](https://filamentphp.com)
 [![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com)
 
-Grosiria adalah aplikasi web manajemen *e-grocery* berbasis sistem *omnichannel* yang memungkinkan pelanggan berbelanja secara daring dengan opsi pengiriman (Delivery) atau pengambilan mandiri di toko (Pickup Kasir). Proyek ini dirancang secara arsitektural untuk memenuhi standar evaluasi **UTS - Pengujian Endpoint T08**.
+Grosiria adalah aplikasi web manajemen *e-grocery* berbasis sistem *omnichannel* yang memungkinkan pelanggan berbelanja secara daring dengan opsi pengiriman (Delivery) atau pengambilan mandiri di toko (Pickup Kasir). Repositori ini menggunakan struktur monorepo `client/` dan `server/`; frontend pelanggan memakai React/Vite, sedangkan Laravel tetap menangani API, halaman Admin Filament, autentikasi, dan database.
 
 Aplikasi ini dilengkapi dengan **G-Poin Loyalty System**, mesin rekomendasi statis (*Static Recommendation Engine*), serta Dasbor Admin interaktif (*real-time polling*) yang mematuhi standar pembagian wilayah kerja (Git Flow).
 
@@ -14,12 +14,13 @@ Aplikasi ini dilengkapi dengan **G-Poin Loyalty System**, mesin rekomendasi stat
 
 Proyek ini dibangun menggunakan *stack* teknologi modern dengan pembagian entitas bisnis yang ketat sesuai dengan [ERD Grosiria (13 Tabel) & Modul Git Flow](docs/):
 
-*   **Core Framework:** Laravel 11.x (PHP 8.2+)
+*   **Frontend Pelanggan:** React 19 + Vite 5 (`client/`)
+*   **Backend & Halaman Admin:** Laravel 11.x (PHP 8.2+) (`server/`)
 *   **Admin Back-Office:** FilamentPHP v5 (Mendukung lokalisasi Rupiah/IDR secara global)
-*   **API Authentication:** Laravel Sanctum (Stateful Cookie & Token-based)
+*   **API Authentication:** Laravel Sanctum (stateful cookie untuk client)
 *   **Database:** MySQL (Relasi ketat dengan `CASCADE` dan `RESTRICT` via Migration)
 *   **Pembayaran:** Konfirmasi pembayaran tunai manual melalui panel Admin; webhook Midtrans belum terhubung.
-*   **Frontend UI:** Tailwind CSS, Alpine.js, & Swiper.js (Proses *Slicing*)
+*   **UI Admin:** Filament; UI pelanggan berada di aplikasi React terpisah.
 
 ---
 
@@ -48,34 +49,48 @@ git clone https://github.com/Firdaus191/grosiria.git
 cd grosiria
 ```
 
-### 2. Instalasi Dependensi & Konfigurasi
-```bash
+### 2. Instalasi Backend
+```powershell
+cd server
 composer install
-cp .env.example .env
+Copy-Item .env.example .env
 php artisan key:generate
 ```
 
-### 3. Konfigurasi Basis Data (`.env`)
+### 3. Konfigurasi Basis Data (`server/.env`)
 Pastikan Laragon/MySQL berjalan, lalu buat *database* kosong bernama `db_grosiria`. Buka file `.env` dan pastikan konfigurasi berikut aktif untuk mencegah *crash* saat simulasi server mati (TC-05):
 ```env
 DB_CONNECTION=mysql
 DB_DATABASE=db_grosiria
 SESSION_DRIVER=file
 CACHE_STORE=file
+CLIENT_URL=http://localhost:5173
+SANCTUM_STATEFUL_DOMAINS=localhost,localhost:5173,127.0.0.1,127.0.0.1:5173
 ```
 
-### 4. Eksekusi Skema Database & Data Awal (Seeder)
-Perintah ini akan membangun 13 tabel relasional dan menyuntikkan data uji (termasuk 3 tipe *user*, 14 kategori, 16 produk, dan sampel pesanan Omnichannel).
+### 4. Migrasi Database
+Jalankan migrasi dari direktori `server/`. Jika ingin mengisi data awal, gunakan `--seed`; hindari `migrate:fresh` pada database yang berisi data karena perintah tersebut menghapus seluruh tabel.
 ```bash
-php artisan migrate:fresh --seed
+php artisan migrate --seed
 ```
+`server/database/grosiria.sql` adalah ekspor skema MySQL tanpa data. File tersebut berisi perintah `DROP TABLE IF EXISTS`; impor hanya ke database kosong. Untuk setup normal, gunakan migrasi Laravel.
 
-### 5. Jalankan Server
+### 5. Jalankan Backend dan Frontend
+Di terminal pertama, dari direktori `server/`:
 ```bash
 php artisan optimize:clear
-php artisan serve
+php artisan serve --host=127.0.0.1 --port=8000
 ```
-*Akses Panel Admin di `http://127.0.0.1:8000/admin` menggunakan:*
+
+Di terminal kedua, dari direktori `client/`:
+```bash
+npm install
+npm run dev -- --host 127.0.0.1
+```
+
+Frontend pelanggan tersedia di `http://127.0.0.1:5173`, backend/API di `http://127.0.0.1:8000`, dan panel Admin Filament tetap di `http://127.0.0.1:8000/admin`. Untuk deployment, atur `VITE_API_URL` pada build client ke URL backend serta sesuaikan `CLIENT_URL`, CORS, dan `SANCTUM_STATEFUL_DOMAINS` dengan domain deployment.
+
+*Akses Panel Admin menggunakan:*
 *   **Email:** `admin@grosiria.test`
 *   **Password:** `password123`
 

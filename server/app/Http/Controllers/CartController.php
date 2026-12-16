@@ -10,6 +10,44 @@ use Illuminate\Support\Facades\DB;
 
 class CartController extends Controller
 {
+    public function index()
+    {
+        $user = Auth::guard('customer')->user();
+        $cart = Cart::query()
+            ->with('items.product')
+            ->where('user_id', $user->id)
+            ->first();
+
+        $items = $cart?->items ?? collect();
+        $subtotalNormal = 0;
+        $subtotalDiscounted = 0;
+        $pointsEstimate = 0;
+
+        foreach ($items as $item) {
+            if (!$item->product) {
+                continue;
+            }
+
+            $quantity = (int) $item->quantity;
+            $subtotalNormal += (int) $item->product->base_price * $quantity;
+            $subtotalDiscounted += (int) (
+                $item->product->discount_price ?? $item->product->base_price
+            ) * $quantity;
+            $pointsEstimate += (int) $item->product->bonus_points * $quantity;
+        }
+
+        return response()->json([
+            'data' => [
+                'items' => $items,
+                'cart_count' => (int) $items->sum('quantity'),
+                'subtotal_normal' => $subtotalNormal,
+                'subtotal_discounted' => $subtotalDiscounted,
+                'product_discount' => $subtotalNormal - $subtotalDiscounted,
+                'points_estimate' => $pointsEstimate,
+            ],
+        ]);
+    }
+
     /**
      * Menambah atau mengurangi jumlah produk di keranjang.
      */
@@ -70,7 +108,7 @@ class CartController extends Controller
                 'success' => true,
                 'message' => 'Keranjang berhasil diperbarui.',
                 'quantity' => max(0, $newQty),
-                'cart_count' => $cartCount,
+                'cart_count' => (int) $cartCount,
             ];
         });
 
@@ -102,7 +140,7 @@ public function remove(Request $request)
     return response()->json([
         'success' => true,
         'message' => 'Produk berhasil dihapus dari keranjang.',
-        'cart_count' => $cart->items()->sum('quantity'),
+        'cart_count' => (int) $cart->items()->sum('quantity'),
     ]);
 }
 

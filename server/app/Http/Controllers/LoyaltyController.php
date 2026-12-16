@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\Voucher;
+use App\Http\Resources\Api\V1\UserResource;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class LoyaltyController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::guard('customer')->user();
 
@@ -30,6 +32,18 @@ class LoyaltyController extends Controller
             ->with('order')
             ->latest()
             ->get();
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => [
+                    'user' => UserResource::make($user)->resolve(),
+                    'total_spent' => (int) $totalSpent,
+                    'user_vouchers' => $userVouchers,
+                    'vouchers' => $vouchers,
+                    'point_ledgers' => $pointLedgers,
+                ],
+            ]);
+        }
 
         return view('pages.loyalty.index', compact(
             'user',
