@@ -10,7 +10,7 @@ return [
         'localhost,localhost:5173,127.0.0.1,127.0.0.1:5173'
     )),
     'guard' => ['customer'],
-    'expiration' => null,
+    'expiration' => (int) env('SANCTUM_EXPIRATION', 60),
     'token_prefix' => env('SANCTUM_TOKEN_PREFIX', ''),
     'middleware' => [
         'authenticate_session' => AuthenticateSession::class,

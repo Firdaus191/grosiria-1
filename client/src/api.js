@@ -30,6 +30,11 @@ export async function apiRequest(method, path, data, config) {
 
 export function errorMessage(error) {
     const response = error?.response?.data;
+    const status = error?.response?.status;
+
+    if (status >= 500) {
+        return 'Layanan sedang mengalami gangguan. Silakan coba beberapa saat lagi.';
+    }
 
     if (response?.errors) {
         const firstError = Object.values(response.errors).flat()[0];
@@ -37,6 +42,10 @@ export function errorMessage(error) {
         if (firstError) {
             return firstError;
         }
+    }
+
+    if (status === 401) {
+        return 'Sesi Anda telah berakhir. Silakan masuk kembali.';
     }
 
     return response?.message || 'Tidak dapat menghubungi server. Silakan coba lagi.';

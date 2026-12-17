@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiRequest, errorMessage } from '../api.js';
+import { getSafeRedirectPath } from '../safeRedirect.js';
 
 function AuthShell({ children, title, description }) {
     return (
@@ -30,7 +31,7 @@ export function LoginPage() {
         try {
             await apiRequest('post', '/api/v1/login', values);
             const redirect = new URLSearchParams(window.location.search).get('redirect');
-            window.location.assign(redirect?.startsWith('/') ? redirect : '/');
+            window.location.assign(getSafeRedirectPath(redirect, window.location.origin));
         } catch (requestError) {
             setError(errorMessage(requestError));
         } finally {

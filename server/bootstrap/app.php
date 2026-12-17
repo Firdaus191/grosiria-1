@@ -1,11 +1,14 @@
 <?php
 
 use App\Http\Middleware\EnsureAdminRole;
-use Illuminate\Database\QueryException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -50,14 +53,42 @@ return Application::configure(basePath: dirname(__DIR__))
             }
         });
 
-        // Penanganan TC-05: 500 Internal Server Error (Saat koneksi MySQL db_grosiria dimatikan)
-        $exceptions->render(function (QueryException|PDOException $e, Request $request) {
+        $exceptions->render(function (Throwable $e, Request $request) {
+            if ($e instanceof ValidationException || $e instanceof AuthenticationException) {
+                return null;
+            }
+
+            $status = $e instanceof AuthorizationException
+                ? 403
+                : ($e instanceof HttpExceptionInterface ? $e->getStatusCode() : 500);
+
             if ($request->is('api/*')) {
+                if ($status < 500) {
+                    return null;
+                }
+
                 return response()->json([
                     'status' => 'error',
                     'code' => 500,
-                    'message' => '500 Internal Server Error: Koneksi ke database MySQL (db_grosiria) terputus atau mati.',
+                    'message' => 'Layanan sedang mengalami gangguan. Silakan coba beberapa saat lagi.',
                 ], 500);
             }
+
+            if ($status >= 400) {
+                $status = $status >= 500 ? 500 : $status;
+                $messages = [
+                    403 => ['Akses tidak diizinkan', 'Anda tidak memiliki izin untuk membuka halaman ini.'],
+                    404 => ['Halaman tidak ditemukan', 'Halaman yang Anda cari mungkin sudah dipindahkan atau tidak tersedia.'],
+                    405 => ['Permintaan tidak dapat diproses', 'Silakan kembali dan gunakan tindakan yang tersedia.'],
+                    419 => ['Sesi berakhir', 'Muat ulang halaman lalu coba kembali.'],
+                    429 => ['Terlalu banyak permintaan', 'Tunggu sebentar sebelum mencoba kembali.'],
+                    500 => ['Terjadi gangguan', 'Layanan sedang mengalami gangguan. Silakan coba beberapa saat lagi.'],
+                ];
+                [$title, $message] = $messages[$status] ?? $messages[500];
+
+                return response()->view('errors.general', compact('status', 'title', 'message'), $status);
+            }
+
+            return null;
         });
     })->create();
