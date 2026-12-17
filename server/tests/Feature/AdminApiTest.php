@@ -7,8 +7,11 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
+use App\Models\UserVoucher;
+use App\Models\Voucher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\PersonalAccessToken;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -68,6 +71,24 @@ class AdminApiTest extends TestCase
         $this->getJson('/api/v1/admin/products')
             ->assertForbidden()
             ->assertJsonPath('message', 'Akses hanya tersedia untuk Admin.');
+    }
+
+    public function test_admin_api_rejects_expired_personal_access_tokens(): void
+    {
+        config(['sanctum.expiration' => 60]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $plainTextToken = $admin->createToken('grosiria-admin-api', ['admin'])->plainTextToken;
+        $tokenId = explode('|', $plainTextToken, 2)[0];
+
+        PersonalAccessToken::query()
+            ->findOrFail($tokenId)
+            ->forceFill(['created_at' => now()->subMinutes(61)])
+            ->save();
+
+        $this->withToken($plainTextToken)
+            ->getJson('/api/v1/admin/categories')
+            ->assertUnauthorized();
     }
 
     public function test_admin_can_create_read_update_and_delete_categories(): void
@@ -193,6 +214,58 @@ class AdminApiTest extends TestCase
             ->assertNoContent();
     }
 
+    public function test_admin_cannot_delete_a_voucher_that_has_been_claimed(): void
+    {
+        $voucher = $this->createVoucher('CLAIMED-'.strtoupper(bin2hex(random_bytes(3))));
+        $user = User::factory()->create(['role' => 'customer']);
+        UserVoucher::query()->create([
+            'user_id' => $user->id,
+            'voucher_id' => $voucher->id,
+            'status' => 'available',
+            'claimed_at' => now(),
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        Sanctum::actingAs($admin, ['admin']);
+
+        $this->deleteJson('/api/v1/admin/vouchers/'.$voucher->id)
+            ->assertStatus(409)
+            ->assertJsonPath(
+                'message',
+                'Voucher sudah diklaim atau digunakan pada pesanan, sehingga tidak dapat dihapus.'
+            );
+
+        $this->assertDatabaseHas('vouchers', ['id' => $voucher->id]);
+    }
+
+    public function test_admin_cannot_delete_a_voucher_referenced_by_an_order(): void
+    {
+        $voucher = $this->createVoucher('ORDER-'.strtoupper(bin2hex(random_bytes(3))));
+        $user = User::factory()->create(['role' => 'customer']);
+        Order::query()->create([
+            'order_number' => 'GR-VOUCHER-'.strtoupper(bin2hex(random_bytes(3))),
+            'user_id' => $user->id,
+            'voucher_id' => $voucher->id,
+            'fulfillment_method' => 'delivery',
+            'subtotal_amount' => 10000,
+            'shipping_cost' => 0,
+            'voucher_discount_amount' => 1000,
+            'points_redeemed' => 0,
+            'points_discount_amount' => 0,
+            'grand_total' => 9000,
+            'points_earned' => 0,
+            'order_status' => 'pending_payment',
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        Sanctum::actingAs($admin, ['admin']);
+
+        $this->deleteJson('/api/v1/admin/vouchers/'.$voucher->id)
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('vouchers', ['id' => $voucher->id]);
+    }
+
     public function test_admin_cannot_delete_a_product_in_order_history(): void
     {
         $category = $this->createCategory();
@@ -278,6 +351,22 @@ class AdminApiTest extends TestCase
         return Category::query()->create([
             'name' => 'Test Category',
             'slug' => 'test-category-'.uniqid(),
+            'is_active' => true,
+        ]);
+    }
+
+    private function createVoucher(string $code): Voucher
+    {
+        return Voucher::query()->create([
+            'code' => $code,
+            'title' => 'Voucher Test',
+            'discount_type' => 'percentage',
+            'discount_value' => 10,
+            'min_purchase_amount' => 0,
+            'quota' => 20,
+            'used_count' => 1,
+            'start_date' => now()->subDay(),
+            'end_date' => now()->addDay(),
             'is_active' => true,
         ]);
     }

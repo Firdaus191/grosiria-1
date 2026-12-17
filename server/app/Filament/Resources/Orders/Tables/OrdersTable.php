@@ -4,10 +4,8 @@ namespace App\Filament\Resources\Orders\Tables;
 
 use App\Models\Order;
 use App\Services\GrosiriaOrderService;
+use DomainException;
 use Filament\Actions\Action;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\EditAction;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -129,9 +127,9 @@ class OrdersTable
                     ->requiresConfirmation()
                     ->modalHeading('Konfirmasi pembayaran tunai')
                     ->modalDescription(fn (Order $record): string => 'Pastikan pembayaran tunai sebesar Rp '
-                        . number_format((float) $record->grand_total, 0, ',', '.')
-                        . ' untuk pesanan ' . $record->order_number
-                        . ' benar-benar sudah diterima.')
+                        .number_format((float) $record->grand_total, 0, ',', '.')
+                        .' untuk pesanan '.$record->order_number
+                        .' benar-benar sudah diterima.')
                     ->modalSubmitActionLabel('Ya, pembayaran diterima')
                     ->modalCancelActionLabel('Belum, kembali')
                     ->modalIcon('heroicon-o-banknotes')
@@ -148,12 +146,63 @@ class OrdersTable
                             ->success()
                             ->send();
                     }),
-                EditAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                Action::make('advanceFulfillment')
+                    ->label(fn (Order $record): string => $record->order_status === 'processing'
+                        ? 'Mulai Pengiriman'
+                        : 'Selesaikan Pesanan')
+                    ->icon('heroicon-o-arrow-right')
+                    ->color('primary')
+                    ->requiresConfirmation()
+                    ->visible(fn (Order $record): bool => $record->payment?->isPaid()
+                        && (
+                            ($record->fulfillment_method === 'delivery'
+                                && in_array($record->order_status, ['processing', 'on_delivery'], true))
+                            || ($record->fulfillment_method === 'pickup'
+                                && $record->order_status === 'ready_for_pickup')
+                        ))
+                    ->action(function (Order $record, GrosiriaOrderService $service): void {
+                        try {
+                            $status = $service->advanceFulfillmentStatus($record);
+
+                            Notification::make()
+                                ->title($status === 'completed'
+                                    ? 'Pesanan berhasil diselesaikan'
+                                    : 'Pesanan berhasil masuk proses pengiriman')
+                                ->success()
+                                ->send();
+                        } catch (DomainException $exception) {
+                            Notification::make()
+                                ->title('Status pesanan tidak dapat diperbarui')
+                                ->body($exception->getMessage())
+                                ->warning()
+                                ->send();
+                        }
+                    }),
+                Action::make('cancelPendingOrder')
+                    ->label('Batalkan Pesanan')
+                    ->icon('heroicon-o-x-circle')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->modalHeading('Batalkan pesanan yang menunggu pembayaran')
+                    ->modalDescription('Stok akan dikembalikan dan pembayaran ditandai dibatalkan.')
+                    ->visible(fn (Order $record): bool => $record->order_status === 'pending_payment'
+                        && $record->payment?->transaction_status === 'pending')
+                    ->action(function (Order $record, GrosiriaOrderService $service): void {
+                        try {
+                            $service->cancelPendingOrder($record);
+
+                            Notification::make()
+                                ->title('Pesanan dibatalkan dan stok dikembalikan')
+                                ->success()
+                                ->send();
+                        } catch (DomainException $exception) {
+                            Notification::make()
+                                ->title('Pesanan tidak dapat dibatalkan')
+                                ->body($exception->getMessage())
+                                ->warning()
+                                ->send();
+                        }
+                    }),
             ]);
     }
 }

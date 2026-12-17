@@ -47,7 +47,11 @@ class VoucherController extends Controller
 
     public function destroy(Voucher $voucher): Response
     {
-        $voucher->delete();
+        if (! $voucher->deleteIfUnreferenced()) {
+            return response()->json([
+                'message' => 'Voucher sudah diklaim atau digunakan pada pesanan, sehingga tidak dapat dihapus.',
+            ], 409);
+        }
 
         return response()->noContent();
     }

@@ -8,6 +8,9 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\UserAddress;
+use App\Models\UserVoucher;
+use App\Models\Voucher;
+use App\Services\MemberTierService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -16,24 +19,25 @@ use Illuminate\Validation\ValidationException;
 
 class CheckoutController extends Controller
 {
-    public function store(Request $request)
+    public function store(Request $request, MemberTierService $memberTierService)
     {
         $validated = $request->validate([
             'fulfillment_method' => [
                 'required',
                 'in:delivery,pickup',
             ],
+            'user_voucher_id' => ['nullable', 'integer'],
         ]);
 
         $user = Auth::guard('customer')->user();
 
-        $order = DB::transaction(function () use ($validated, $user) {
+        $order = DB::transaction(function () use ($validated, $user, $memberTierService) {
 
             $cart = Cart::where('user_id', $user->id)
                 ->lockForUpdate()
                 ->first();
 
-            if (!$cart) {
+            if (! $cart) {
                 throw ValidationException::withMessages([
                     'checkout' => 'Keranjang Anda masih kosong.',
                 ]);
@@ -53,10 +57,10 @@ class CheckoutController extends Controller
             $address = null;
 
             if ($validated['fulfillment_method'] === 'delivery') {
-               $address = UserAddress::where('user_id', $user->id)
-    ->orderByDesc('is_primary')
-    ->first();
-                if (!$address) {
+                $address = UserAddress::where('user_id', $user->id)
+                    ->orderByDesc('is_primary')
+                    ->first();
+                if (! $address) {
                     throw ValidationException::withMessages([
                         'checkout' => 'Alamat utama belum tersedia. Silakan lengkapi alamat akun demo terlebih dahulu.',
                     ]);
@@ -72,7 +76,7 @@ class CheckoutController extends Controller
                     ->lockForUpdate()
                     ->first();
 
-                if (!$product || !$product->is_active) {
+                if (! $product || ! $product->is_active) {
                     throw ValidationException::withMessages([
                         'checkout' => 'Ada produk yang sudah tidak tersedia.',
                     ]);
@@ -80,7 +84,7 @@ class CheckoutController extends Controller
 
                 if ($product->stock < $cartItem->quantity) {
                     throw ValidationException::withMessages([
-                        'checkout' => 'Stok produk ' . $product->name . ' tidak mencukupi.',
+                        'checkout' => 'Stok produk '.$product->name.' tidak mencukupi.',
                     ]);
                 }
 
@@ -102,33 +106,88 @@ class CheckoutController extends Controller
                 ];
             }
 
+            $totalPoints = $memberTierService->pointsFor($user->member_tier, $totalPoints);
+
             $shippingCost = 0;
 
             if ($validated['fulfillment_method'] === 'delivery') {
                 $shippingCost = $subtotal >= 100000 ? 0 : 10000;
             }
 
-            $grandTotal = $subtotal + $shippingCost;
+            $voucherId = null;
+            $voucherDiscount = 0;
 
-            $orderNumber = 'GR-' . now()->format('Ymd') . '-'
-                . strtoupper(Str::random(6));
+            if (! empty($validated['user_voucher_id'])) {
+                $userVoucher = UserVoucher::query()
+                    ->whereKey($validated['user_voucher_id'])
+                    ->where('user_id', $user->id)
+                    ->where('status', 'available')
+                    ->lockForUpdate()
+                    ->first();
 
-            $pickupCode = null;
+                if (! $userVoucher) {
+                    throw ValidationException::withMessages([
+                        'voucher' => 'Voucher tidak tersedia di dompet Anda.',
+                    ]);
+                }
 
-            if ($validated['fulfillment_method'] === 'pickup') {
-                $pickupCode = strtoupper(Str::random(6));
+                $voucher = Voucher::query()->lockForUpdate()->findOrFail($userVoucher->voucher_id);
+
+                if (
+                    ! $voucher->is_active
+                    || $voucher->start_date->isFuture()
+                    || $voucher->end_date->isPast()
+                ) {
+                    throw ValidationException::withMessages([
+                        'voucher' => 'Voucher sudah tidak aktif atau tidak berlaku.',
+                    ]);
+                }
+
+                if ($subtotal < (int) $voucher->min_purchase_amount) {
+                    throw ValidationException::withMessages([
+                        'voucher' => 'Subtotal belanja belum memenuhi minimum voucher.',
+                    ]);
+                }
+
+                $hasPendingOrder = Order::query()
+                    ->where('user_id', $user->id)
+                    ->where('voucher_id', $voucher->id)
+                    ->where('order_status', 'pending_payment')
+                    ->exists();
+
+                if ($hasPendingOrder) {
+                    throw ValidationException::withMessages([
+                        'voucher' => 'Voucher ini sedang digunakan pada pesanan yang menunggu pembayaran.',
+                    ]);
+                }
+
+                $voucherDiscount = $voucher->discount_type === 'percentage'
+                    ? (int) round($subtotal * ((float) $voucher->discount_value / 100), 0, PHP_ROUND_HALF_UP)
+                    : (int) $voucher->discount_value;
+
+                if ($voucher->max_discount_amount !== null) {
+                    $voucherDiscount = min($voucherDiscount, (int) $voucher->max_discount_amount);
+                }
+
+                $voucherDiscount = min($voucherDiscount, $subtotal);
+                $voucherId = $voucher->id;
             }
+
+            $grandTotal = max(0, $subtotal - $voucherDiscount) + $shippingCost;
+
+            $orderNumber = 'GR-'.now()->format('Ymd').'-'
+                .strtoupper(Str::random(6));
 
             $order = Order::create([
                 'order_number' => $orderNumber,
                 'user_id' => $user->id,
                 'user_address_id' => $address?->id,
-                'voucher_id' => null,
+                'voucher_id' => $voucherId,
                 'fulfillment_method' => $validated['fulfillment_method'],
-                'pickup_code' => $pickupCode,
+                'pickup_code' => null,
                 'subtotal_amount' => $subtotal,
                 'shipping_cost' => $shippingCost,
-                'voucher_discount_amount' => 0,
+                'voucher_discount_amount' => $voucherDiscount,
                 'points_redeemed' => 0,
                 'points_discount_amount' => 0,
                 'grand_total' => $grandTotal,
@@ -173,7 +232,7 @@ class CheckoutController extends Controller
 
         if ($request->expectsJson()) {
             return response()->json([
-                'message' => 'Pesanan ' . $order->order_number . ' berhasil dibuat. Pembayaran dilakukan secara tunai.',
+                'message' => 'Pesanan '.$order->order_number.' berhasil dibuat. Pembayaran dilakukan secara tunai.',
                 'data' => $order->load(['items', 'payment', 'address']),
             ], 201);
         }
@@ -182,7 +241,7 @@ class CheckoutController extends Controller
             ->route('orders')
             ->with(
                 'success',
-                'Pesanan ' . $order->order_number . ' berhasil dibuat. Pembayaran dilakukan secara tunai.'
+                'Pesanan '.$order->order_number.' berhasil dibuat. Pembayaran dilakukan secara tunai.'
             );
     }
 }

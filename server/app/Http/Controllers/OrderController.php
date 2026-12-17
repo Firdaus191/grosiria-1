@@ -13,7 +13,7 @@ class OrderController extends Controller
     public function index(Request $request): View|JsonResponse
     {
         $orders = Order::query()
-            ->with(['items', 'payment', 'address'])
+            ->with(['items', 'payment', 'address', 'voucher'])
             ->where('user_id', Auth::guard('customer')->id())
             ->latest()
             ->get();

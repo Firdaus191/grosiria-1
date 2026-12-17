@@ -18,6 +18,15 @@ class CustomerAccountController extends Controller
                 'data' => [
                     'user' => UserResource::make($user)->resolve(),
                     'addresses' => $user->addresses()->latest()->get(),
+                    'available_vouchers' => $user->userVouchers()
+                        ->with('voucher')
+                        ->where('status', 'available')
+                        ->whereHas('voucher', fn ($query) => $query
+                            ->where('is_active', true)
+                            ->where('start_date', '<=', now())
+                            ->where('end_date', '>=', now()))
+                        ->latest('claimed_at')
+                        ->get(),
                 ],
             ]);
         }

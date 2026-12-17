@@ -2,20 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Voucher;
 use App\Http\Resources\Api\V1\UserResource;
+use App\Models\Voucher;
+use App\Services\GrosiriaOrderService;
+use App\Services\MemberTierService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class LoyaltyController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, MemberTierService $memberTierService)
     {
         $user = Auth::guard('customer')->user();
 
-        $totalSpent = $user->orders()
-            ->where('order_status', 'completed')
-            ->sum('grand_total');
+        $totalSpent = $memberTierService->qualifyingSpend($user);
 
         $userVouchers = $user->userVouchers()
             ->with('voucher')
@@ -52,5 +52,30 @@ class LoyaltyController extends Controller
             'vouchers',
             'pointLedgers'
         ));
+    }
+
+    public function claim(
+        Request $request,
+        Voucher $voucher,
+        GrosiriaOrderService $orderService
+    ) {
+        $user = Auth::guard('customer')->user();
+        $userVoucher = $orderService
+            ->redeemVoucherWithPoints($user, $voucher)
+            ->load('voucher');
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('loyalty')
+                ->with('success', 'Voucher berhasil diklaim.');
+        }
+
+        return response()->json([
+            'message' => 'Voucher berhasil diklaim.',
+            'data' => [
+                'user_voucher' => $userVoucher,
+                'user' => UserResource::make($user->fresh())->resolve(),
+            ],
+        ], 201);
     }
 }

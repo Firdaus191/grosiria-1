@@ -19,13 +19,21 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware(['throttle:api'])->group(function () {
     // Endpoint Pengujian UTS T08 (/api/v1/users)
-    Route::get('/users', [UserController::class, 'index'])->name('api.v1.users.index');
+    Route::get('/users', [UserController::class, 'index'])
+        ->middleware(['auth:sanctum', 'admin'])
+        ->name('api.v1.users.index');
 
     Route::get('/catalog', CatalogController::class)->name('api.v1.catalog');
     Route::get('/categories', [CatalogController::class, 'categories'])->name('api.v1.categories');
-    Route::post('/register', [CustomerAuthController::class, 'register'])->name('api.v1.register');
-    Route::post('/login', [CustomerAuthController::class, 'login'])->name('api.v1.login');
-    Route::post('/admin/login', [AdminApiAuthController::class, 'login'])->name('api.v1.admin.login');
+    Route::post('/register', [CustomerAuthController::class, 'register'])
+        ->middleware('throttle:5,1')
+        ->name('api.v1.register');
+    Route::post('/login', [CustomerAuthController::class, 'login'])
+        ->middleware('throttle:5,1')
+        ->name('api.v1.login');
+    Route::post('/admin/login', [AdminApiAuthController::class, 'login'])
+        ->middleware('throttle:5,1')
+        ->name('api.v1.admin.login');
     Route::get('/me', function () {
         $user = Auth::guard('customer')->user();
 
@@ -42,11 +50,16 @@ Route::prefix('v1')->middleware(['throttle:api'])->group(function () {
         Route::get('/cart', [CartController::class, 'index'])->name('api.v1.cart');
         Route::post('/cart/update', [CartController::class, 'update'])->name('api.v1.cart.update');
         Route::delete('/cart/items', [CartController::class, 'remove'])->name('api.v1.cart.remove');
-        Route::post('/checkout', [CheckoutController::class, 'store'])->name('api.v1.checkout');
+        Route::post('/checkout', [CheckoutController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('api.v1.checkout');
         Route::get('/orders', [OrderController::class, 'index'])->name('api.v1.orders');
         Route::get('/orders/{order}/receipt', [OrderReceiptController::class, 'download'])
             ->name('api.v1.orders.receipt');
         Route::get('/loyalty', [LoyaltyController::class, 'index'])->name('api.v1.loyalty');
+        Route::post('/vouchers/{voucher}/claim', [LoyaltyController::class, 'claim'])
+            ->middleware('throttle:10,1')
+            ->name('api.v1.vouchers.claim');
     });
 
     Route::prefix('admin')

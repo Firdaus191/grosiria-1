@@ -35,7 +35,9 @@ class UserForm
                 Select::make('member_tier')
                     ->options(['reguler' => 'Reguler', 'silver' => 'Silver', 'gold' => 'Gold', 'platinum' => 'Platinum'])
                     ->default('reguler')
-                    ->required(),
+                    ->disabled()
+                    ->dehydrated(false)
+                    ->helperText('Level diperbarui otomatis dari total pembayaran terkonfirmasi.'),
                 DateTimePicker::make('email_verified_at'),
             ]);
     }

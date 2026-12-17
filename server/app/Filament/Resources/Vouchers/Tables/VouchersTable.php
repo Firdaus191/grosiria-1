@@ -2,8 +2,8 @@
 
 namespace App\Filament\Resources\Vouchers\Tables;
 
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
+use App\Models\Voucher;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -27,10 +27,10 @@ class VouchersTable
                     ->label('Nilai Diskon')
                     ->formatStateUsing(function ($state, $record): string {
                         if ($record->discount_type === 'percentage') {
-                            return rtrim(rtrim(number_format((float) $state, 2, ',', '.'), '0'), ',') . '%';
+                            return rtrim(rtrim(number_format((float) $state, 2, ',', '.'), '0'), ',').'%';
                         }
 
-                        return 'Rp ' . number_format((float) $state, 0, ',', '.');
+                        return 'Rp '.number_format((float) $state, 0, ',', '.');
                     })
                     ->sortable(),
                 TextColumn::make('max_discount_amount')
@@ -77,11 +77,11 @@ class VouchersTable
             ])
             ->recordActions([
                 EditAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                DeleteAction::make()
+                    ->using(fn (Voucher $record): bool => $record->deleteIfUnreferenced())
+                    ->failureNotificationTitle(
+                        'Voucher sudah diklaim atau digunakan pada pesanan, sehingga tidak dapat dihapus.'
+                    ),
             ]);
     }
 }

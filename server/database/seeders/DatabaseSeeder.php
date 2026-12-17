@@ -29,7 +29,7 @@ class DatabaseSeeder extends Seeder
             'password' => Hash::make('password123'),
             'role' => 'admin',
             'points_balance' => 0,
-            'member_tier' => 'platinum',
+            'member_tier' => 'reguler',
             'email_verified_at' => now(),
         ]);
 
@@ -40,7 +40,7 @@ class DatabaseSeeder extends Seeder
             'password' => Hash::make('password123'),
             'role' => 'customer',
             'points_balance' => 4850,
-            'member_tier' => 'gold',
+            'member_tier' => 'reguler',
             'email_verified_at' => now(),
         ]);
 
@@ -51,7 +51,7 @@ class DatabaseSeeder extends Seeder
             'password' => Hash::make('password123'),
             'role' => 'customer',
             'points_balance' => 1200,
-            'member_tier' => 'silver',
+            'member_tier' => 'reguler',
             'email_verified_at' => now(),
         ]);
 
@@ -390,8 +390,9 @@ class DatabaseSeeder extends Seeder
         UserVoucher::create([
             'user_id' => $customer1->id,
             'voucher_id' => $v1->id,
-            'status' => 'available',
+            'status' => 'used',
             'claimed_at' => now()->subDay(),
+            'used_at' => now()->subHours(2),
         ]);
 
         // =========================================================================
@@ -404,7 +405,7 @@ class DatabaseSeeder extends Seeder
             'user_address_id' => null,
             'voucher_id' => $v1->id,
             'fulfillment_method' => 'pickup',
-            'pickup_code' => 'PIN-8842KP',
+            'pickup_code' => '8842KP',
             'subtotal_amount' => 142200,
             'shipping_cost' => 0,
             'voucher_discount_amount' => 15000,
@@ -508,6 +509,24 @@ class DatabaseSeeder extends Seeder
             'points_amount' => 300,
             'balance_after' => 4850,
             'description' => 'Perolehan G-Poin dari transaksi #INV-20261025-0001',
+        ]);
+
+        PointLedger::create([
+            'user_id' => $customer2->id,
+            'order_id' => $order2->id,
+            'transaction_type' => 'earn',
+            'points_amount' => 110,
+            'balance_after' => 1400,
+            'description' => 'Perolehan G-Poin dari transaksi #INV-20261025-0002',
+        ]);
+
+        PointLedger::create([
+            'user_id' => $customer2->id,
+            'order_id' => $order2->id,
+            'transaction_type' => 'redeem',
+            'points_amount' => -200,
+            'balance_after' => 1200,
+            'description' => 'Penggunaan G-Poin pada transaksi #INV-20261025-0002',
         ]);
     }
 }
