@@ -9,6 +9,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class GrosiriaStatsOverview extends StatsOverviewWidget
 {
+    private const LOW_STOCK_THRESHOLD = 20;
+
     protected static ?int $sort = 1;
 
     // Memperbarui ringkasan setiap 10 detik.
@@ -37,6 +39,12 @@ class GrosiriaStatsOverview extends StatsOverviewWidget
         $outOfStock = Product::query()
             ->where('is_active', true)
             ->where('stock', '<=', 0)
+            ->count();
+
+        $lowStock = Product::query()
+            ->where('is_active', true)
+            ->where('stock', '>', 0)
+            ->where('stock', '<', self::LOW_STOCK_THRESHOLD)
             ->count();
 
         return [
@@ -79,6 +87,18 @@ class GrosiriaStatsOverview extends StatsOverviewWidget
                         : 'heroicon-m-check-circle'
                 )
                 ->color($outOfStock > 0 ? 'danger' : 'success'),
+
+            Stat::make(
+                'Produk Stok Menipis',
+                number_format($lowStock, 0, ',', '.') . ' Produk'
+            )
+                ->description(
+                    $lowStock > 0
+                        ? 'Stok di bawah '.self::LOW_STOCK_THRESHOLD.'; pertimbangkan restock'
+                        : 'Tidak ada produk dengan stok menipis'
+                )
+                ->descriptionIcon($lowStock > 0 ? 'heroicon-m-exclamation-triangle' : 'heroicon-m-check-circle')
+                ->color($lowStock > 0 ? 'warning' : 'success'),
         ];
     }
 }
