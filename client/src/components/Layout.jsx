@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 
-export function Navbar({ user, cartCount, categories = [], simulatedTier = null }) {
+export function Navbar({ user, cartCount, categories = [] }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [search, setSearch] = useState(
         new URLSearchParams(window.location.search).get('search') || '',
     );
 
     const points = new Intl.NumberFormat('id-ID').format(user?.points_balance || 0);
-    const tier = (simulatedTier || user?.member_tier || 'reguler').toUpperCase();
+    const tier = (user?.member_tier || 'reguler').toUpperCase();
 
     return (
         <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm">

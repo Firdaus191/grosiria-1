@@ -98,10 +98,14 @@ export default function Orders() {
                                                 <>
                                                     <p className="mt-3 text-xs font-bold text-slate-500"><i className="ph ph-storefront mr-1" />PICK UP</p>
                                                     <p className="mt-2 text-sm text-slate-600">Silakan datang ke toko Grosiria untuk mengambil pesanan dan melakukan pembayaran tunai.</p>
-                                                    <div className="mt-4 rounded-lg border border-dashed border-[#cc0808] bg-white p-4">
-                                                        <p className="text-xs font-bold text-slate-500">KODE PENGAMBILAN</p>
-                                                        <p className="mt-1 text-2xl font-extrabold tracking-widest text-[#cc0808]">{order.pickup_code || '-'}</p>
-                                                    </div>
+                                                    {paid && order.pickup_code ? (
+                                                        <div className="mt-4 rounded-lg border border-dashed border-[#cc0808] bg-white p-4">
+                                                            <p className="text-xs font-bold text-slate-500">KODE PENGAMBILAN</p>
+                                                            <p className="mt-1 text-2xl font-extrabold tracking-widest text-[#cc0808]">{order.pickup_code}</p>
+                                                        </div>
+                                                    ) : (
+                                                        <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">Kode Pickup diterbitkan setelah pembayaran dikonfirmasi oleh Admin.</p>
+                                                    )}
                                                 </>
                                             )}
                                         </div>

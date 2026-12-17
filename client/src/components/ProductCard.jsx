@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { apiRequest, errorMessage, formatRupiah } from '../api.js';
+import { useFeedback } from './FeedbackProvider.jsx';
 import ProductArtwork from './ProductArtwork.jsx';
 
 export default function ProductCard({ product, cartQty = 0, onCartChange }) {
     const [quantity, setQuantity] = useState(cartQty);
     const [pending, setPending] = useState(false);
+    const { notify } = useFeedback();
     const basePrice = Number(product.base_price) || 0;
     const price = Number(product.discount_price ?? product.base_price) || 0;
     const stock = Number(product.stock) || 0;
@@ -34,7 +36,7 @@ export default function ProductCard({ product, cartQty = 0, onCartChange }) {
                 return;
             }
 
-            window.alert(errorMessage(error));
+            notify(errorMessage(error));
         } finally {
             setPending(false);
         }

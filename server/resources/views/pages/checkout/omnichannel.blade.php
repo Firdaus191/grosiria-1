@@ -47,7 +47,28 @@
     $discountProduk = $subtotalNormal - $subtotalBelanja;
     $pointsBalance = (int) ($user?->points_balance ?? 0);
     $tier = strtoupper($user?->member_tier ?? 'REGULER');
+    $memberTierService = app(\App\Services\MemberTierService::class);
+    $pointMultiplier = $memberTierService->multiplierFor(strtolower($tier));
+    $totalPoints = $memberTierService->pointsFor(strtolower($tier), $totalPoints);
     $shippingCost = 10000;
+    $selectedUserVoucherId = (string) old('user_voucher_id', request('voucher', ''));
+    $selectedWalletVoucher = $availableVouchers->first(
+        fn ($item) => (string) $item->id === $selectedUserVoucherId
+    );
+    $checkoutVouchers = $availableVouchers
+        ->filter(fn ($item) => $item->voucher)
+        ->map(fn ($item) => [
+            'id' => $item->id,
+            'code' => $item->voucher->code,
+            'title' => $item->voucher->title,
+            'discount_type' => $item->voucher->discount_type,
+            'discount_value' => (float) $item->voucher->discount_value,
+            'max_discount_amount' => $item->voucher->max_discount_amount === null
+                ? null
+                : (float) $item->voucher->max_discount_amount,
+            'min_purchase_amount' => (float) $item->voucher->min_purchase_amount,
+        ])
+        ->values();
 @endphp
 
 <div class="min-h-screen bg-[#f4f6f9] text-slate-800"
@@ -57,6 +78,24 @@
         shipping: {{ $shippingCost }},
         subtotal: {{ $subtotalBelanja }},
         freeShippingMinimum: 100000,
+        voucherId: @js($selectedUserVoucherId),
+        vouchers: @js($checkoutVouchers),
+
+        get selectedVoucher() {
+            return this.vouchers.find((voucher) => String(voucher.id) === String(this.voucherId));
+        },
+
+        get voucherDiscount() {
+            const voucher = this.selectedVoucher;
+            if (!voucher || this.subtotal < voucher.min_purchase_amount) return 0;
+            let discount = voucher.discount_type === 'percentage'
+                ? Math.round(this.subtotal * voucher.discount_value / 100)
+                : voucher.discount_value;
+            if (voucher.max_discount_amount !== null) {
+                discount = Math.min(discount, voucher.max_discount_amount);
+            }
+            return Math.min(discount, this.subtotal);
+        },
 
         get deliveryCost() {
             if (this.fulfillment === 'pickup') return 0;
@@ -64,7 +103,7 @@
         },
 
         get total() {
-            return Math.max(0, this.subtotal + this.deliveryCost);
+            return Math.max(0, this.subtotal - this.voucherDiscount + this.deliveryCost);
         },
 
         format(value) {
@@ -80,7 +119,7 @@
                 Keranjang & Omnichannel Checkout
             </h1>
             <p class="text-xs text-slate-500 mt-1">
-                Sinkronisasi tabel carts, cart_items, orders, vouchers, dan payments (Midtrans Snap)
+                Sinkronisasi keranjang, pesanan, voucher, dan konfirmasi pembayaran tunai
             </p>
         </div>
 
@@ -121,6 +160,19 @@
                         <h2 class="font-extrabold text-sm text-slate-900 mb-5">
                             Ringkasan Pesanan
                         </h2>
+
+                        <div x-show="vouchers.length > 0" class="mb-5 space-y-2">
+                            <label for="checkout-voucher" class="block text-xs font-bold text-slate-700">Gunakan voucher dari Dompet Saya</label>
+                            <select id="checkout-voucher" x-model="voucherId" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-red-500 focus:outline-none">
+                                <option value="">Tanpa voucher</option>
+                                <template x-for="voucher in vouchers" :key="voucher.id">
+                                    <option :value="voucher.id" x-text="`${voucher.code} — ${voucher.title}`"></option>
+                                </template>
+                            </select>
+                            <p x-show="selectedVoucher && subtotal < selectedVoucher.min_purchase_amount" class="text-xs text-amber-700">
+                                Minimum belanja voucher belum terpenuhi.
+                            </p>
+                        </div>
 
                         <div class="space-y-4 text-xs">
 
@@ -436,7 +488,12 @@
 
                                         <button type="button"
                                             @click="
-                                                if (confirm('Hapus produk ini dari keranjang?')) {
+                                                window.grosiriaConfirmAction({
+                                                    title: 'Hapus produk dari keranjang?',
+                                                    message: 'Produk ini akan dihapus dari keranjang belanja Anda.',
+                                                    confirmLabel: 'Hapus produk',
+                                                    onConfirm: async () => {
+                                                try {
                                                     fetch('{{ route('cart.remove') }}', {
                                                         method: 'POST',
                                                         headers: {
@@ -453,11 +510,15 @@
                                                         if (result.success) {
                                                             window.location.reload();
                                                         } else {
-                                                            alert(result.message || 'Produk gagal dihapus.');
+                                                            window.grosiriaToast(result.message || 'Produk gagal dihapus.');
                                                         }
                                                     })
-                                                    .catch(() => alert('Tidak dapat menghubungi server.'));
+                                                    .catch(() => window.grosiriaToast('Tidak dapat menghubungi server.'));
+                                                } catch (error) {
+                                                    window.grosiriaToast('Tidak dapat menghubungi server.');
                                                 }
+                                                    }
+                                                });
                                             "
                                             class="text-blue-600 text-lg hover:text-red-600 transition"
                                             title="Hapus produk">
@@ -502,6 +563,11 @@
                                 </span>
                             </div>
 
+                            <div x-show="voucherDiscount > 0" class="flex justify-between gap-3 text-slate-500">
+                                <span>Potongan voucher</span>
+                                <span class="font-semibold text-emerald-700 whitespace-nowrap" x-text="`- ${format(voucherDiscount)}`"></span>
+                            </div>
+
                             <div class="flex justify-between gap-3 text-slate-500">
                                 <span>Ongkos Kirim</span>
                                 <span class="font-semibold text-slate-800 whitespace-nowrap"
@@ -527,7 +593,7 @@
 
                         <div class="mt-3 rounded-lg bg-amber-50 px-3 py-2 flex justify-between gap-2 text-[10px] text-amber-800">
                             <span>
-                                Estimasi Perolehan G-Poin (Tier {{ $tier }}):
+                                Estimasi Perolehan G-Poin (Tier {{ $tier }} ×{{ $pointMultiplier }}):
                             </span>
                             <strong>
                                 +{{ number_format($totalPoints, 0, ',', '.') }} Poin
@@ -535,7 +601,11 @@
                         </div>
 
                         <form action="{{ route('checkout.process') }}" method="POST"
-      class="w-full mt-5">
+                            onsubmit="return window.grosiriaConfirm(this)"
+                            data-confirm-title="Konfirmasi pesanan"
+                            data-confirm-message="Pastikan metode pengiriman dan ringkasan belanja sudah benar sebelum membuat pesanan."
+                            data-confirm-label="Buat pesanan"
+                            class="w-full mt-5">
     @csrf
 
     <input
@@ -543,9 +613,9 @@
         name="fulfillment_method"
         :value="fulfillment"
     >
+    <input type="hidden" name="user_voucher_id" :value="voucherId">
 
     <button type="submit"
-        onclick="return confirm('Apakah Anda yakin ingin membuat pesanan ini?')"
         class="w-full py-3 rounded-xl bg-[#cc0808] hover:bg-red-700 text-white text-xs font-extrabold transition">
         CHECKOUT
     </button>

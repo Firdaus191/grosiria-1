@@ -25,7 +25,6 @@ export default function App() {
     const [user, setUser] = useState(null);
     const [cartCount, setCartCount] = useState(0);
     const [categories, setCategories] = useState([]);
-    const [simulatedTier, setSimulatedTier] = useState(null);
     const [bootError, setBootError] = useState('');
     const path = window.location.pathname.replace(/\/+$/, '') || '/';
     const isAuthPage = ['/login', '/register'].includes(path);
@@ -84,7 +83,7 @@ export default function App() {
             page = <Orders />;
             break;
         case '/loyalty':
-            page = <Loyalty onSimulateTier={setSimulatedTier} />;
+            page = <Loyalty />;
             break;
         case '/diagnostics/uts-users-api':
             page = <Diagnostics />;
@@ -98,7 +97,7 @@ export default function App() {
 
     return (
         <>
-            <Navbar user={user} cartCount={cartCount} categories={categories} simulatedTier={simulatedTier} />
+            <Navbar user={user} cartCount={cartCount} categories={categories} />
             {bootError && <div role="alert" className="mx-auto mt-4 max-w-7xl px-4"><div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{bootError}</div></div>}
             <main className="min-h-screen">{page}</main>
             {!isAuthPage && <Footer />}

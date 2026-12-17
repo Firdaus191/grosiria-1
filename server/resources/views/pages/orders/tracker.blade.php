@@ -155,14 +155,16 @@
                                         Silakan datang ke toko Grosiria untuk mengambil pesanan dan melakukan pembayaran tunai.
                                     </p>
 
-                                    <div class="mt-4 rounded-lg border border-dashed border-[#cc0808] bg-white p-4">
-                                        <p class="text-xs font-bold text-slate-500">
-                                            KODE PENGAMBILAN
+                                    @if ($order->payment?->isPaid() && $order->pickup_code)
+                                        <div class="mt-4 rounded-lg border border-dashed border-[#cc0808] bg-white p-4">
+                                            <p class="text-xs font-bold text-slate-500">KODE PENGAMBILAN</p>
+                                            <p class="mt-1 text-2xl font-extrabold tracking-widest text-[#cc0808]">{{ $order->pickup_code }}</p>
+                                        </div>
+                                    @else
+                                        <p class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-medium text-amber-800">
+                                            Kode Pickup diterbitkan setelah pembayaran dikonfirmasi oleh Admin.
                                         </p>
-                                        <p class="mt-1 text-2xl font-extrabold tracking-widest text-[#cc0808]">
-                                            {{ $order->pickup_code ?? '-' }}
-                                        </p>
-                                    </div>
+                                    @endif
                                 @endif
                             </div>
                         </div>

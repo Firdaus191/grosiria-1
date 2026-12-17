@@ -49,9 +49,11 @@
 
     $nextMinimum = $nextTier ? $tiers[$nextTier]['minimum'] : null;
 
+    $currentMinimum = $tiers[$currentTier]['minimum'] ?? 0;
     $progress = $nextMinimum
-        ? min(100, ($totalSpent / $nextMinimum) * 100)
+        ? min(100, max(0, (($totalSpent - $currentMinimum) / ($nextMinimum - $currentMinimum)) * 100))
         : 100;
+    $pointMultiplier = app(\App\Services\MemberTierService::class)->multiplierFor($currentTier);
 
     $availableWallet = $userVouchers->where('status', 'available');
 
@@ -60,63 +62,7 @@
 
 @section('content')
 
-<div
-    x-data="{
-        selectedTier: @js($currentTier),
-
-       tierStyles: {
-    reguler: {
-        name: 'Reguler Member',
-        multiplier: '1.0x',
-        gradient: 'from-slate-600 via-slate-700 to-slate-950',
-        badge: 'bg-slate-200 text-slate-800',
-        minimum: 0,
-        nextMinimum: 1000000,
-        next: 'Silver'
-    },
-    silver: {
-        name: 'Silver Member',
-        multiplier: '1.2x',
-        gradient: 'from-slate-400 via-slate-500 to-slate-800',
-        badge: 'bg-slate-200 text-slate-800',
-        minimum: 1000000,
-        nextMinimum: 2000000,
-        next: 'Gold'
-    },
-    gold: {
-        name: 'Gold Member',
-        multiplier: '1.5x',
-        gradient: 'from-amber-500 via-orange-600 to-amber-950',
-        badge: 'bg-yellow-300 text-amber-950',
-        minimum: 2000000,
-        nextMinimum: 5000000,
-        next: 'Platinum'
-    },
-    platinum: {
-        name: 'Platinum VIP',
-        multiplier: '2.0x',
-        gradient: 'from-indigo-800 via-indigo-950 to-slate-950',
-        badge: 'bg-amber-300 text-amber-950',
-        minimum: 5000000,
-        nextMinimum: 5000000,
-        next: null
-    }
-},
-
-        chooseTier(tier) {
-            this.selectedTier = tier;
-
-            window.dispatchEvent(new CustomEvent('grosiria-tier-simulation', {
-                detail: { tier: tier }
-            }));
-        },
-
-        get simulatedTier() {
-            return this.tierStyles[this.selectedTier];
-        }
-    }"
-    class="max-w-7xl mx-auto px-4 py-8 space-y-8"
->
+<div class="max-w-7xl mx-auto px-4 py-8 space-y-8">
 
     {{-- Feedback --}}
     @if(session('success'))
@@ -128,6 +74,11 @@
     @if(session('error'))
         <div class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
             {{ session('error') }}
+        </div>
+    @endif
+    @if($errors->any())
+        <div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
+            {{ $errors->first() }}
         </div>
     @endif
 
@@ -156,8 +107,7 @@
 <div class="lg:col-span-5">
 
     <div
-        class="relative overflow-hidden rounded-2xl bg-gradient-to-br p-6 text-white shadow-xl min-h-[312px] transition-all duration-500"
-        :class="simulatedTier.gradient"
+        class="relative overflow-hidden rounded-2xl bg-gradient-to-br {{ $tier['gradient'] }} p-6 text-white shadow-xl min-h-[312px]"
     >
 
         {{-- Dekorasi latar --}}
@@ -168,12 +118,8 @@
         <div class="relative z-10 flex items-start justify-between">
 
             <div>
-                <span
-                    class="inline-flex px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase transition-all duration-300"
-                    :class="simulatedTier.badge"
-                    x-text="selectedTier === 'platinum' ? 'PLATINUM VIP' : selectedTier.toUpperCase() + ' MEMBER'"
-                >
-                    {{ strtoupper($currentTier) }} MEMBER
+                <span class="inline-flex px-3 py-1 rounded-full text-[10px] font-extrabold tracking-wider uppercase {{ $tier['badge'] }}">
+                    {{ $currentTier === 'platinum' ? 'PLATINUM VIP' : strtoupper($currentTier) . ' MEMBER' }}
                 </span>
 
                 <h2 class="text-lg font-extrabold mt-3 leading-tight">
@@ -219,12 +165,7 @@
                         Multiplier
                     </p>
 
-                    <p
-                        class="text-2xl font-extrabold mt-1"
-                        x-text="simulatedTier.multiplier"
-                    >
-                        {{ $tier['multiplier'] }}
-                    </p>
+                    <p class="text-2xl font-extrabold mt-1">{{ number_format($pointMultiplier, 1) }}x</p>
 
                     <p class="text-[10px] text-white/65">
                         Perolehan Poin
@@ -254,29 +195,14 @@
                         Akumulasi Belanja
                     </p>
 
-                    <p
-                        class="text-xs font-bold"
-                        x-text="simulatedTier.nextMinimum > simulatedTier.minimum
-                            ? 'Target ' + new Intl.NumberFormat('id-ID').format(simulatedTier.nextMinimum)
-                            : 'Level tertinggi'"
-                    >
-                        Target {{ $rupiah($nextMinimum ?? 0) }}
-                    </p>
+                    <p class="text-xs font-bold">{{ $nextMinimum ? $rupiah($nextMinimum) : 'Level tertinggi' }}</p>
                 </div>
 
             </div>
 
-            {{-- Progress bar berdasarkan tier simulasi --}}
+            {{-- Progress ke level berikutnya --}}
             <div class="h-2 rounded-full bg-black/20 overflow-hidden">
-                <div
-                    class="h-full rounded-full bg-yellow-400 transition-all duration-500"
-                    style="width: {{ $progress }}%"
-                    :style="{
-                        width: simulatedTier.nextMinimum > simulatedTier.minimum
-                            ? Math.min(100, ({{ (float) $totalSpent }} / simulatedTier.nextMinimum) * 100) + '%'
-                            : '100%'
-                    }"
-                ></div>
+                <div class="h-full rounded-full bg-yellow-400 transition-all duration-500" style="width: {{ $progress }}%"></div>
             </div>
 
         </div>
@@ -288,52 +214,21 @@
         {{-- Panel Kanan --}}
         <div class="lg:col-span-7 space-y-5">
 
-            {{-- Simulasi Tier --}}
-           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-                <div class="flex items-center justify-between gap-3 mb-4">
-                    <div>
-                        <h2 class="font-extrabold text-slate-900">Simulasi Level Member</h2>
-                        <p class="text-xs text-slate-500 mt-1">
-                            Uji efek multiplier setiap level.
-                        </p>
-                    </div>
-                    <span class="text-xs bg-amber-50 text-amber-700 px-3 py-1 rounded-full font-bold">
-                        Simulasi
-                    </span>
-                </div>
-
-                <div class="grid grid-cols-4 gap-2">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <h2 class="font-extrabold text-slate-900">Level Member Anda</h2>
+                <p class="text-xs text-slate-500 mt-1 mb-4">Level diperbarui otomatis dari total pembayaran yang telah dikonfirmasi.</p>
+                <div class="space-y-2">
                     @foreach($tiers as $key => $item)
-                        <button type="button"
-                           @click="chooseTier('{{ $key }}')"
-                            :class="selectedTier === '{{ $key }}'
-                                ? 'bg-red-600 text-white border-red-600'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-red-300'"
-                            class="border rounded-xl py-3 text-xs font-bold transition">
-                            {{ ucfirst($key) }}
-                        </button>
+                        <div class="flex items-center justify-between rounded-xl border p-3 {{ $currentTier === $key ? 'border-red-200 bg-red-50' : 'border-slate-100 bg-slate-50' }}">
+                            <div>
+                                <p class="text-sm font-bold text-slate-800">{{ $item['name'] }}</p>
+                                <p class="text-[11px] text-slate-500">Belanja terbayar mulai {{ $rupiah($item['minimum']) }}</p>
+                            </div>
+                            <span class="text-xs font-extrabold {{ $currentTier === $key ? 'text-red-700' : 'text-slate-500' }}">{{ $item['multiplier'] }}</span>
+                        </div>
                     @endforeach
                 </div>
-
-                <div class="mt-4 rounded-xl bg-slate-50 p-4">
-                    <p class="text-xs text-slate-500">Multiplier simulasi</p>
-                    <template x-if="selectedTier === 'reguler'">
-                        <p class="text-2xl font-extrabold text-slate-800">1.0x Poin</p>
-                    </template>
-                    <template x-if="selectedTier === 'silver'">
-                        <p class="text-2xl font-extrabold text-slate-800">1.2x Poin</p>
-                    </template>
-                    <template x-if="selectedTier === 'gold'">
-                        <p class="text-2xl font-extrabold text-amber-600">1.5x Poin</p>
-                    </template>
-                    <template x-if="selectedTier === 'platinum'">
-                        <p class="text-2xl font-extrabold text-indigo-800">2.0x Poin</p>
-                    </template>
-
-                    <p class="text-xs text-slate-500 mt-1">
-                        Simulasi tidak mengubah tier akun Anda.
-                    </p>
-                </div>
+                <p class="mt-3 text-xs text-slate-500">Multiplier poin aktual {{ number_format($pointMultiplier, 1) }}x dan tier yang sama tercatat pada akun pelanggan di Admin.</p>
             </div>
 
             {{-- Dompet Voucher --}}
@@ -368,7 +263,7 @@
                                     </p>
                                 </div>
 
-                                <a href="{{ route('checkout') }}"
+                                <a href="{{ route('checkout', ['voucher' => $userVoucher->id]) }}"
                                    class="text-center bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-4 py-2 rounded-lg">
                                     Pakai
                                 </a>
@@ -407,6 +302,7 @@
                     $claimed = $userVouchers->contains('voucher_id', $voucher->id);
                     $remaining = max(0, $voucher->quota - $voucher->used_count);
                     $isFree = $voucher->points_cost == 0;
+                    $insufficientPoints = $voucher->points_cost > $user->points_balance;
                 @endphp
 
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
@@ -456,15 +352,21 @@
                             <button disabled class="w-full rounded-xl bg-slate-100 text-slate-400 py-3 text-sm font-bold">
                                 Kuota Habis
                             </button>
-                        @elseif($voucher->points_cost > $user->points_balance)
+                        @elseif($insufficientPoints)
                             <button disabled class="w-full rounded-xl bg-slate-100 text-slate-400 py-3 text-sm font-bold">
                                 Poin Tidak Cukup
                             </button>
                         @else
-                            <button disabled class="w-full rounded-xl bg-red-100 text-red-400 py-3 text-sm font-bold cursor-not-allowed">
-                                {{ $isFree ? 'Klaim Gratis' : 'Tebus ' . number_format($voucher->points_cost, 0, ',', '.') . ' Poin' }}
-                                (Segera)
-                            </button>
+                            <form action="{{ route('loyalty.vouchers.claim', $voucher) }}" method="POST"
+                                onsubmit="return window.grosiriaConfirm(this)"
+                                data-confirm-title="{{ $isFree ? 'Klaim voucher gratis?' : 'Tukar G-Poin dengan voucher?' }}"
+                                data-confirm-message="{{ $isFree ? 'Voucher akan ditambahkan ke Dompet Voucher Anda.' : number_format($voucher->points_cost, 0, ',', '.') . ' G-Poin akan dipotong dari saldo Anda.' }}"
+                                data-confirm-label="{{ $isFree ? 'Klaim voucher' : 'Tukar poin' }}">
+                                @csrf
+                                <button type="submit" class="w-full rounded-xl bg-red-700 hover:bg-red-800 text-white py-3 text-sm font-bold transition">
+                                    {{ $isFree ? 'Klaim Gratis' : 'Tebus ' . number_format($voucher->points_cost, 0, ',', '.') . ' Poin' }}
+                                </button>
+                            </form>
                         @endif
                     </div>
                 </div>
