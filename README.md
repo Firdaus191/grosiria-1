@@ -1,284 +1,267 @@
-# 🛒 Grosiria - E-Grocery, Customer Loyalty & Omnichannel Retail
+# Grosiria
 
-[![Laravel](https://img.shields.io/badge/Laravel-11.x-FF2D20?style=for-the-badge&logo=laravel&logoColor=white)](https://laravel.com)
-[![Filament](https://img.shields.io/badge/Filament-v5-FBBF24?style=for-the-badge&logo=filament&logoColor=black)](https://filamentphp.com)
-[![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=for-the-badge&logo=mysql&logoColor=white)](https://www.mysql.com)
+Grosiria adalah aplikasi e-grocery untuk melihat katalog kebutuhan harian, membuat pesanan, dan mengelola proses pemenuhan pesanan. Pelanggan dapat memilih pengiriman atau pengambilan di toko; Admin mengelola data produk dan memproses konfirmasi pembayaran tunai.
 
-Grosiria adalah aplikasi web manajemen *e-grocery* berbasis sistem *omnichannel* yang memungkinkan pelanggan berbelanja secara daring dengan opsi pengiriman (Delivery) atau pengambilan mandiri di toko (Pickup Kasir). Repositori ini menggunakan struktur monorepo `client/` dan `server/`; frontend pelanggan memakai React/Vite, sedangkan Laravel tetap menangani API, halaman Admin Filament, autentikasi, dan database.
+## Informasi Akademik
 
-Aplikasi ini dilengkapi dengan **G-Poin Loyalty System**, mesin rekomendasi statis (*Static Recommendation Engine*), serta Dasbor Admin interaktif (*real-time polling*) yang mematuhi standar pembagian wilayah kerja (Git Flow).
+| Informasi | Keterangan |
+|---|---|
+| Mata Kuliah | Pengembangan Aplikasi Bisnis |
+| Program Studi | S1 Sistem Informasi |
+| Universitas | Universitas Semarang |
 
----
+## Arsitektur dan Teknologi
 
-## 🚀 Arsitektur & Spesifikasi Teknologi
+Repositori ini memisahkan aplikasi pelanggan dan server pada folder `client/` dan `server/`.
 
-Proyek ini dibangun menggunakan *stack* teknologi modern dengan pembagian entitas bisnis yang ketat sesuai dengan [ERD Grosiria (13 Tabel) & Modul Git Flow](docs/):
+| Bagian | Teknologi |
+|---|---|
+| Server (`server/`) | PHP 8.2+, Laravel 11, Laravel Sanctum 4, Filament 5 |
+| Database | MySQL; nama database lokal pada `.env.example`: `db_grosiria` |
+| Client (`client/`) | React 19, Vite 5, Axios, CSS proyek |
 
-*   **Frontend Pelanggan:** React 19 + Vite 5 (`client/`)
-*   **Backend & Halaman Admin:** Laravel 11.x (PHP 8.2+) (`server/`)
-*   **Admin Back-Office:** FilamentPHP v5 (Mendukung lokalisasi Rupiah/IDR secara global)
-*   **API Authentication:** Laravel Sanctum (stateful cookie untuk client)
-*   **Database:** MySQL (Relasi ketat dengan `CASCADE` dan `RESTRICT` via Migration)
-*   **Pembayaran:** Konfirmasi pembayaran tunai manual melalui panel Admin; webhook Midtrans belum terhubung.
-*   **UI Admin:** Filament; UI pelanggan berada di aplikasi React terpisah.
+Laravel menyediakan REST API, autentikasi, akses database, halaman Blade yang masih digunakan, dan panel Admin Filament. Client React menggunakan Axios dengan cookie kredensial untuk sesi pelanggan. Vite meneruskan request `/api`, `/sanctum`, dan `/storage` ke server pada `http://127.0.0.1:8000` secara default.
 
----
+Pelanggan login menggunakan sesi cookie stateful Sanctum; endpoint login pelanggan tidak menerbitkan Bearer token. API Admin memiliki login tersendiri yang menerbitkan Sanctum Bearer token ber-ability `admin`. Token berlaku 60 menit secara default (`SANCTUM_EXPIRATION=60`). Panel Filament menggunakan sesi login panel.
 
-## 🎯 Fitur Inti Berdasarkan Swimlane Flowchart
+## Fitur dan Hak Akses
 
-1.  **Omnichannel Fulfillment:**
-    *   **Pickup:** Pelanggan mendapatkan `pickup_code` (PIN) unik saat <em>checkout</em> yang tervalidasi langsung oleh Kasir di dasbor admin.
-    *   **Delivery:** Integrasi status pesanan dari `pending_payment` hingga `on_delivery`.
-2.  **Loyalty System & Voucher Marketplace:**
-    *   Konfirmasi pembayaran Admin mencatat perolehan G-Poin satu kali pada saldo pelanggan dan Point Ledger dalam transaksi database.
-3.  **Real-Time Admin Dashboard:**
-    *   Widget *polling* otomatis memantau omzet, antrean pesanan, peringatan stok menipis (< 20 pcs), dan sirkulasi G-Poin tanpa membebani <em>server</em> (Optimasi Eager Loading).
-4.  **Robust API Endpoint (T08 UTS Validation):**
-    *   Endpoint `/api/v1/users` dilindungi oleh *Rate Limiter* (60 request/menit).
-    *   Menjamin balasan struktur JSON mutlak untuk seluruh skenario pengujian: HTTP `200 OK` (Sukses), `404 Not Found` (Typo URL), `405 Method Not Allowed` (Salah HTTP Method), dan `500 Internal Server Error` (Koneksi DB Terputus).
+### Pelanggan (`role=customer`)
 
----
+- Registrasi dan login, pengelolaan profil serta alamat.
+- Melihat katalog, mencari produk berdasarkan nama, dan memfilter kategori.
+- Mengelola keranjang dan checkout untuk `delivery` atau `pickup`.
+- Melihat riwayat pesanan dan mengunduh struk PDF setelah pembayaran terkonfirmasi.
+- Mengklaim voucher, melihat dompet voucher, saldo G-Poin, ledger, dan tier member.
 
-## 🛠 Panduan Instalasi Lokal (Setup Environment)
+### Admin (`role=admin`)
 
-Bagi anggota tim pengembang atau dosen penguji yang ingin menjalankan aplikasi Grosiria di komputer lokal (Laragon/XAMPP), ikuti langkah-langkah standar berikut:
+- Mengelola kategori, produk, stok, voucher, dan data pelanggan melalui panel Admin.
+- Memantau ringkasan pesanan serta produk habis dan stok menipis. Widget pesanan terbaru dan ringkasan diperbarui setiap 10 detik; stok menipis berarti stok produk aktif lebih dari 0 dan kurang dari 20.
+- Mengonfirmasi pembayaran tunai dan memajukan status pemenuhan pesanan melalui workflow panel.
 
-### 1. Kloning Repositori
-```bash
-git clone https://github.com/Firdaus191/grosiria.git
-cd grosiria
+### Relasi dan aturan bisnis utama
+
+Kategori memiliki produk; pelanggan memiliki alamat, keranjang, pesanan, voucher yang diklaim, dan ledger poin. Pesanan menyimpan item, pembayaran, alamat, serta voucher yang dipakai. Migration menetapkan foreign key dengan aturan cascade, restrict, atau set-null sesuai relasi.
+
+Checkout memvalidasi stok dan mengurangi stok saat pesanan dibuat. Pembayaran saat ini menggunakan alur tunai dan dikonfirmasi Admin melalui panel; tidak ada endpoint API konfirmasi pembayaran. Pickup code dibuat setelah pembayaran berhasil dikonfirmasi. Penghasilan G-Poin dan pembaruan tier disinkronkan pada penyelesaian pembayaran. Tier dihitung dari nilai transaksi terbayar: Reguler mulai Rp0, Silver mulai Rp1.000.000, Gold mulai Rp2.000.000, dan Platinum mulai Rp5.000.000. Pengganda poin masing-masing 1,0x, 1,2x, 1,5x, dan 2,0x.
+
+## Struktur Direktori
+
+```text
+grosiria/
+├── client/
+│   ├── src/                    # Halaman, komponen, API client, dan CSS React
+│   ├── package.json
+│   ├── package-lock.json
+│   └── vite.config.js
+├── server/
+│   ├── app/                    # Controller, model, service, resource, dan Filament
+│   ├── database/
+│   │   ├── migrations/
+│   │   ├── seeders/
+│   │   └── grosiria.sql        # Dump skema MySQL opsional
+│   ├── routes/                 # API dan web
+│   ├── tests/
+│   ├── .env.example
+│   └── composer.json
+├── docs/
+│   ├── hasil-pengujian-endpoint.xlsx
+│   └── panduan-pengujian-api-postman.md
+├── .editorconfig
+├── .gitattributes
+├── .gitignore
+└── README.md
 ```
 
-### 2. Instalasi Backend
+Folder `client/` dan `server/` memiliki manifest dan dependensi masing-masing. File konfigurasi Git dan dokumentasi proyek berada di root agar berlaku untuk seluruh repositori.
+
+## Instalasi dan Menjalankan Aplikasi
+
+### Prasyarat
+
+- PHP 8.2 atau lebih baru dan ekstensi PHP yang dibutuhkan Laravel, termasuk `pdo_mysql`; `pdo_sqlite` diperlukan untuk menjalankan tes backend.
+- Composer 2.
+- Node.js 18.x atau 20+ dan npm (versi LTS yang didukung Vite 5).
+- MySQL 8 direkomendasikan. Migration Laravel menjadi sumber utama skema. MariaDB dapat digunakan melalui migration bila versi dan konfigurasi lokal kompatibel; dump SQL yang disertakan ditujukan untuk MySQL 8.
+- Git.
+
+### 1. Clone repositori
+
+Jalankan dari PowerShell:
+
 ```powershell
-cd server
-composer install
-Copy-Item .env.example .env
-php artisan key:generate
+git clone https://github.com/valentino-vz/grosiria.git
+Set-Location grosiria
 ```
 
-### 3. Konfigurasi Basis Data (`server/.env`)
-Pastikan Laragon/MySQL berjalan, lalu buat *database* kosong bernama `db_grosiria`. Buka file `.env` dan pastikan konfigurasi berikut aktif untuk mencegah *crash* saat simulasi server mati (TC-05):
+### 2. Siapkan database
+
+Buat database kosong bernama `db_grosiria` melalui HeidiSQL atau tool MySQL lain. Nilai awal koneksi pada `server/.env.example` adalah:
+
 ```env
 DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
 DB_DATABASE=db_grosiria
-SESSION_DRIVER=file
-CACHE_STORE=file
-CLIENT_URL=http://localhost:5173
-SANCTUM_STATEFUL_DOMAINS=localhost,localhost:5173,127.0.0.1,127.0.0.1:5173
+DB_USERNAME=root
+DB_PASSWORD=
 ```
 
-### 4. Migrasi Database
-Jalankan migrasi dari direktori `server/`. Jika ingin mengisi data awal, gunakan `--seed`; hindari `migrate:fresh` pada database yang berisi data karena perintah tersebut menghapus seluruh tabel.
-```bash
+Sesuaikan `DB_USERNAME` dan `DB_PASSWORD` dengan MySQL lokal. Jangan menaruh kredensial lokal ke Git.
+
+#### Pilihan A — Migration Laravel (disarankan)
+
+Gunakan migration sebagai cara standar membuat skema:
+
+```powershell
+Set-Location server
+composer install
+Copy-Item .env.example .env
+```
+
+Perbarui `server/.env` dengan kredensial database yang sesuai, kemudian jalankan:
+
+```powershell
+php artisan key:generate
 php artisan migrate --seed
 ```
-`server/database/grosiria.sql` adalah ekspor skema MySQL tanpa data bisnis (hanya metadata migrasi). File tersebut berisi perintah `DROP TABLE IF EXISTS`; impor hanya ke database kosong. Untuk setup normal, gunakan migrasi Laravel.
 
-### 5. Jalankan Backend dan Frontend
-Di terminal pertama, dari direktori `server/`:
-```bash
+Seeder membuat akun demo dan data awal. Jalankan `--seed` hanya pada database kosong/awal; seeder menggunakan data akun tetap dan bukan untuk dijalankan berulang kali pada database yang sudah berisi data.
+
+#### Pilihan B — Import dump SQL
+
+`server/database/grosiria.sql` berisi definisi skema dan catatan migration, bukan data bisnis hasil seeder. Dump ini memiliki perintah `DROP TABLE IF EXISTS`; impor hanya ke database kosong atau database lokal yang memang boleh dihapus isinya.
+
+Di HeidiSQL, pilih database `db_grosiria`, lalu gunakan **File → Run SQL file** dan pilih `server/database/grosiria.sql`. Setelah import, jalankan seeder satu kali dari folder `server/`:
+
+```powershell
+php artisan db:seed
+```
+
+Untuk database MariaDB atau instalasi baru, gunakan Pilihan A karena dump menggunakan karakteristik MySQL 8.
+
+### 3. Jalankan server Laravel
+
+Dari folder `server/`:
+
+```powershell
 php artisan optimize:clear
 php artisan serve --host=127.0.0.1 --port=8000
 ```
 
-Di terminal kedua, dari direktori `client/`:
-```bash
-npm install
+API dan panel Admin tersedia pada:
+
+- API: `http://127.0.0.1:8000/api/v1`
+- Panel Admin Filament: `http://127.0.0.1:8000/admin`
+
+Konfigurasi `.env.example` telah mencantumkan origin client dan domain stateful lokal untuk `localhost:5173` serta `127.0.0.1:5173`. Jika host atau port berbeda, sesuaikan `CLIENT_URL`, `CORS_ALLOWED_ORIGINS`, dan `SANCTUM_STATEFUL_DOMAINS`.
+
+### 4. Jalankan client React
+
+Buka terminal kedua dari root repositori:
+
+```powershell
+Set-Location client
+npm ci
+```
+
+Secara default, Vite mem-proxy API ke `http://127.0.0.1:8000`. Jika ingin mengatur URL API secara eksplisit, buat `client/.env` (file ini tidak disediakan sebagai `.env.example`) dengan:
+
+```env
+VITE_API_URL=http://127.0.0.1:8000
+```
+
+Nilai tersebut membuat browser mengakses Laravel secara langsung; konfigurasi CORS dan Sanctum di server harus mengizinkan origin client. Untuk memakai proxy Vite bawaan, kosongkan atau jangan set `VITE_API_URL`.
+
+Jalankan client:
+
+```powershell
 npm run dev -- --host 127.0.0.1
 ```
 
-Frontend pelanggan tersedia di `http://127.0.0.1:5173`, backend/API di `http://127.0.0.1:8000`, dan panel Admin Filament tetap di `http://127.0.0.1:8000/admin`. Untuk deployment, atur `VITE_API_URL` pada build client ke URL backend serta sesuaikan `CLIENT_URL`, CORS, dan `SANCTUM_STATEFUL_DOMAINS` dengan domain deployment.
+Buka `http://127.0.0.1:5173`. Halaman pelanggan utama menggunakan `/`, `/login`, `/register`, `/account`, `/checkout`, `/orders`, dan `/loyalty`. Panel Admin tetap berada di server pada `/admin`.
 
-*Akses Panel Admin menggunakan:*
-*   **Email:** `admin@grosiria.test`
-*   **Password:** `password123`
+### Akun Demo
 
----
+Akun berikut dibuat oleh `DatabaseSeeder`. Password demo sama untuk ketiga akun; gunakan hanya pada lingkungan lokal.
 
-## 🧪 Skenario Pengujian Endpoint (T08 UTS)
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@grosiria.test` | `password123` |
+| Pelanggan | `firdaus@grosiria.test` | `password123` |
+| Pelanggan | `pelanggan@grosiria.test` | `password123` |
 
-Sesuai dengan lampiran `T08 - Pengujian Endpoint UTS.xlsx`, lakukan pengujian berikut menggunakan aplikasi **Postman** pada *endpoint* `GET http://127.0.0.1:8000/api/v1/users` dengan header `Accept: application/json`:
+Akun Admin dapat digunakan untuk panel Filament dan API Admin. Login API Admin mengembalikan Bearer token; login pelanggan menggunakan cookie sesi. Jika seeder belum dijalankan, akun di atas belum tersedia.
 
-| ID Test | Kondisi Skenario | Ekspektasi Status HTTP |
-| :--- | :--- | :--- |
-| **TC-01** | Mengambil data saat tabel `users` terisi | `200 OK` (JSON Array) |
-| **TC-02** | Mengambil data saat tabel `users` kosong | `200 OK` (JSON Empty Array) |
-| **TC-03** | Typo URL (Misal: `/api/v1/userr`) | `404 Not Found` (JSON Error) |
-| **TC-04** | Menggunakan method `POST` dengan body `{}` | `405 Method Not Allowed` (JSON Error) |
-| **TC-05** | *Service* MySQL dimatikan secara paksa | `500 Internal Server Error` (JSON Error) |
+## Ringkasan Endpoint API
 
-## REST API Admin
+Semua endpoint memiliki prefix `/api/v1`. Untuk request JSON, gunakan `Accept: application/json` dan `Content-Type: application/json`. Request mutasi pelanggan memakai cookie sesi dan CSRF token sesuai alur Sanctum.
 
-Admin memperoleh bearer token melalui `POST /api/v1/admin/login` dengan payload `email` dan `password`. Gunakan header `Authorization: Bearer <token>` dan `Accept: application/json` untuk endpoint Admin berikut. Endpoint CRUD hanya dapat digunakan oleh akun ber-role Admin; token dicabut melalui `POST /api/v1/admin/logout`.
+### Publik dan autentikasi
 
-| Resource | Base URL | Operasi |
-| :--- | :--- | :--- |
-| Kategori | `/api/v1/admin/categories` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
-| Produk | `/api/v1/admin/products` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
-| Voucher | `/api/v1/admin/vouchers` | `GET`, `POST`, `GET /{id}`, `PUT/PATCH /{id}`, `DELETE /{id}` |
+| Method | Endpoint | Akses | Deskripsi |
+|---|---|---|---|
+| `GET` | `/api/v1/catalog` | Publik | Katalog produk aktif, kategori, dan metadata pencarian/filter |
+| `GET` | `/api/v1/categories` | Publik | Daftar kategori aktif |
+| `POST` | `/api/v1/register` | Publik | Registrasi pelanggan |
+| `POST` | `/api/v1/login` | Publik | Login pelanggan berbasis sesi |
+| `GET` | `/api/v1/me` | Publik | User pada sesi saat ini; `data: null` untuk guest |
+| `POST` | `/api/v1/admin/login` | Publik, kredensial Admin | Login API Admin dan penerbitan token |
 
-Contoh login untuk Postman:
+### Pelanggan
 
-```http
-POST http://127.0.0.1:8000/api/v1/admin/login
-Accept: application/json
-Content-Type: application/json
+| Method | Endpoint | Akses | Deskripsi |
+|---|---|---|---|
+| `POST` | `/api/v1/logout` | Sesi pelanggan | Logout pelanggan |
+| `GET` | `/api/v1/account` | Sesi pelanggan | Profil, alamat, dan voucher tersedia |
+| `PUT` | `/api/v1/account/address` | Sesi pelanggan | Membuat atau memperbarui alamat utama |
+| `GET` | `/api/v1/cart` | Sesi pelanggan | Isi keranjang dan ringkasan harga |
+| `POST` | `/api/v1/cart/update` | Sesi pelanggan | Menambah/mengurangi jumlah produk |
+| `DELETE` | `/api/v1/cart/items` | Sesi pelanggan | Menghapus produk dari keranjang |
+| `POST` | `/api/v1/checkout` | Sesi pelanggan | Membuat pesanan `delivery` atau `pickup`; voucher opsional |
+| `GET` | `/api/v1/orders` | Sesi pelanggan | Riwayat pesanan milik pelanggan |
+| `GET` | `/api/v1/orders/{order}/receipt` | Sesi pemilik pesanan | Mengunduh struk PDF setelah pembayaran |
+| `GET` | `/api/v1/loyalty` | Sesi pelanggan | G-Poin, tier, voucher, dan ledger |
+| `POST` | `/api/v1/vouchers/{voucher}/claim` | Sesi pelanggan | Mengklaim voucher |
 
-{"email":"<email-admin>","password":"<password-admin>"}
-```
+### Admin
 
-Salin nilai `token` dari response dan kirim pada request Admin berikutnya sebagai `Authorization: Bearer <token>`. Jangan menyimpan token sungguhan di dokumentasi atau Git.
+| Method | Endpoint | Akses | Deskripsi |
+|---|---|---|---|
+| `GET` | `/api/v1/users` | Bearer Admin | Daftar user untuk kebutuhan pengujian T08 |
+| `POST` | `/api/v1/admin/logout` | Bearer Admin | Mencabut token Admin yang sedang digunakan |
+| `GET`, `POST` | `/api/v1/admin/categories` | Bearer Admin | Daftar dan membuat kategori |
+| `GET`, `PUT/PATCH`, `DELETE` | `/api/v1/admin/categories/{category}` | Bearer Admin | Detail, ubah, dan hapus kategori |
+| `GET`, `POST` | `/api/v1/admin/products` | Bearer Admin | Daftar dan membuat produk |
+| `GET`, `PUT/PATCH`, `DELETE` | `/api/v1/admin/products/{product}` | Bearer Admin | Detail, ubah, dan hapus produk |
+| `GET`, `POST` | `/api/v1/admin/vouchers` | Bearer Admin | Daftar dan membuat voucher |
+| `GET`, `PUT/PATCH`, `DELETE` | `/api/v1/admin/vouchers/{voucher}` | Bearer Admin | Detail, ubah, dan hapus voucher |
 
-Respons mengikuti status HTTP REST: `201` untuk pembuatan, `200` untuk pembacaan/pembaruan, `204` untuk penghapusan, `401` untuk guest, `403` untuk non-Admin, `404` untuk resource yang tidak ditemukan, `409` untuk relasi yang mencegah penghapusan, dan `422` untuk input tidak valid. Tes terotomasi dijalankan secara terisolasi menggunakan SQLite in-memory:
+Belum ada endpoint API Admin untuk mengonfirmasi pembayaran atau melakukan CRUD pesanan. Konfirmasi tunai dan transisi status pesanan dilakukan melalui workflow panel Admin.
+
+Status yang sering dijumpai: `200` sukses baca/perbarui, `201` data dibuat, `204` hapus berhasil, `401` belum autentikasi, `403` role tidak berhak, `404` resource tidak ditemukan, `409` konflik relasi, `422` validasi gagal, dan `429` rate limit. Untuk cart, kondisi stok tertentu dikembalikan sebagai `200` dengan `success: false`; periksa juga body, bukan hanya status HTTP.
+
+Panduan skenario API Postman dan tabel hasil tersedia di:
+
+- [Panduan pengujian API Postman](docs/panduan-pengujian-api-postman.md)
+- [Workbook hasil pengujian endpoint](docs/hasil-pengujian-endpoint.xlsx)
+
+## Pengujian
+
+Tes backend diatur menggunakan SQLite in-memory melalui `server/phpunit.xml`, sehingga tidak menguji koneksi MySQL lokal:
 
 ```powershell
-cd server
+Set-Location server
 php artisan test
 ```
-Rekap skenario, expected/actual status, dan bukti nama test tersedia pada [workbook hasil pengujian endpoint](docs/hasil-pengujian-endpoint.xlsx). Skenario mematikan database sengaja ditandai `NOT RUN` agar tidak mengganggu MySQL lokal/shared.
 
-- Frontend Development & Contributions
-- Customer POV — User Flow
-- Admin POV — User Flow
+Tes dan build client:
 
----
+```powershell
+Set-Location client
+npm test
+npm run build
+```
 
-## 🎨 Frontend Development & Contributions
-
-Bagian ini mendokumentasikan pengembangan dan penyempurnaan frontend Grosiria yang dilakukan dalam proses pengembangan project.
-
-### 1. Homepage & Product Catalog
-- Penyempurnaan tampilan homepage berdasarkan referensi UI/UX.
-- Integrasi data produk dari database ke tampilan katalog.
-- Implementasi pencarian produk berdasarkan nama.
-- Implementasi filter produk berdasarkan kategori.
-- Penyempurnaan tampilan product card dan informasi harga.
-
-### 2. Navigation & Shopping Cart
-- Penyempurnaan navbar dan navigasi halaman.
-- Integrasi indikator jumlah produk pada keranjang.
-- Implementasi penambahan produk ke keranjang.
-- Implementasi penambahan dan pengurangan kuantitas produk.
-- Implementasi penghapusan produk dari keranjang.
-- Sinkronisasi perubahan keranjang dengan database.
-- Mempertahankan jumlah keranjang setelah halaman dimuat ulang.
-
-### 3. Checkout & Fulfillment
-- Implementasi tampilan checkout.
-- Integrasi pilihan Delivery dan Pick Up.
-- Validasi ketersediaan stok produk.
-- Integrasi alamat pelanggan untuk Delivery.
-- Implementasi perhitungan biaya pengiriman.
-- Pembuatan pesanan dan detail item pesanan.
-
-### 4. Customer Profile & Order Tracking
-- Penyempurnaan tampilan profil pelanggan.
-- Implementasi penyimpanan alamat pelanggan.
-- Tampilan riwayat dan status pesanan.
-- Tampilan nomor pesanan, total transaksi, dan detail produk.
-- Tampilan pickup code untuk pesanan Pick Up.
-- Tampilan informasi alamat untuk pesanan Delivery.
-
-### 5. G-Poin Digital Membership
-- Penyempurnaan tampilan Digital Member Card.
-- Tampilan informasi nama dan keanggotaan pelanggan.
-- Tampilan saldo G-Poin.
-- Tampilan tingkatan member Reguler, Silver, Gold, dan Platinum.
-- Implementasi simulasi pergantian tier member.
-
-### 6. Admin Dashboard
-- Penyesuaian ringkasan statistik Dashboard Admin.
-- Penyempurnaan informasi pesanan terbaru.
-- Penyesuaian indikator pesanan belum diproses, siap Pick Up, dalam pengiriman, dan stok habis.
-
----
-
-## 👤 Customer POV — User Flow
-
-Berikut alur penggunaan aplikasi dari sudut pandang pelanggan.
-
-1. **Register / Login**  
-   Pelanggan membuat akun atau masuk menggunakan akun yang sudah terdaftar.
-
-2. **Explore Homepage**  
-   Pelanggan melihat halaman utama, kategori, dan produk yang tersedia.
-
-3. **Search & Select Product**  
-   Pelanggan mencari produk berdasarkan nama atau memilih kategori tertentu.
-
-4. **Add to Cart**  
-   Pelanggan memilih produk dan menentukan jumlah pembelian.
-
-5. **Manage Shopping Cart**  
-   Pelanggan memeriksa keranjang, mengubah jumlah produk, atau menghapus produk.
-
-6. **Checkout**  
-   Pelanggan memilih metode pemenuhan pesanan:
-   - Delivery: produk dikirim ke alamat pelanggan.
-   - Pick Up: pelanggan mengambil produk langsung di toko.
-
-7. **Order Creation**  
-   Sistem memvalidasi stok, menghitung subtotal dan biaya pengiriman, kemudian membuat pesanan.
-
-8. **Order Tracking & Receipt**
-
-   Pelanggan memantau status pesanan dan mengunduh struk PDF setelah pembayaran dikonfirmasi.
-
-9. **Cash Payment**  
-   Pelanggan melakukan pembayaran tunai:
-   - Delivery: kepada kurir ketika pesanan diterima.
-   - Pick Up: di toko ketika mengambil pesanan.
-
-10. **Loyalty Membership**  
-    Pelanggan melihat Digital Member Card, tingkatan member, dan informasi G-Poin.
-
----
-
-## 🛠 Admin POV — User Flow
-
-Berikut alur penggunaan aplikasi dari sudut pandang Admin.
-
-1. **Admin Login**  
-   Admin masuk melalui halaman login khusus Admin.
-
-2. **Dashboard Overview**  
-   Admin melihat ringkasan pesanan, stok produk, dan aktivitas terbaru.
-
-3. **Product & Stock Monitoring**  
-   Admin memeriksa produk dan ketersediaan stok.
-
-4. **Order Monitoring**  
-   Admin memeriksa pesanan pelanggan yang masuk.
-
-5. **Order Processing**  
-   Admin memproses pesanan berdasarkan metode Delivery atau Pick Up.
-
-6. **Cash Payment Confirmation**  
-   Admin mengonfirmasi pembayaran tunai melalui dialog konfirmasi setelah uang benar-benar diterima. Saldo G-Poin dan Point Ledger pelanggan diperbarui satu kali.
-
-7. **Receipt & Order Completion**
-
-   Setelah pembayaran terkonfirmasi, pelanggan dapat mengunduh struk PDF; Admin memperbarui status pesanan setelah proses pemenuhan selesai.
-
-8. **Customer Monitoring**  
-   Admin memeriksa data pelanggan, jumlah akun terdaftar, dan tingkatan member.
-
----
-
-## 🚧 Development Status & Pending Improvements
-
-Beberapa bagian masih memerlukan pengembangan dan pengujian lanjutan:
-
-- Penyelesaian fitur klaim dan penukaran voucher.
-- Penyempurnaan tindakan pengelolaan pesanan pada Admin.
-- Pengujian integrasi keseluruhan alur Customer dan Admin.
-
----
-## 📁 Dokumentasi Arsitektur (*Single Source of Truth*)
-
-Seluruh artefak akademik dan panduan rekayasa perangkat lunak tim tersimpan secara rapi pada direktori `/docs/`:
-1.  **[Skema Database & ERD](/docs/database/)** (`schema_grosiria.sql` & `erd_grosiria_final.jpg`)
-2.  **[Swimlane Flowchart](/docs/flowchart/)** (`flowchart_grosiria.jpg`)
-3.  **[Prototipe UI/UX](/docs/ui-prototype/)** (`ui_grosiria.html`)
-4.  **[SOP Git Flow & Pull Request](/docs/)** (Panduan Kolaborasi Tim Edisi PDF)
+Untuk memverifikasi integrasi pada database MySQL serta endpoint yang berjalan, ikuti panduan Postman dan catat status aktual serta bukti screenshot. Jangan menganggap hasil tes SQLite sebagai bukti koneksi MySQL.
